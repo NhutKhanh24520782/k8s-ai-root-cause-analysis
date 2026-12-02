@@ -1,205 +1,210 @@
 # Microservices
 
-This directory contains the application services used to generate realistic workload, observability signals, and failure scenarios for the Kubernetes root-cause analysis project.
+Thư mục `microservices/` chứa ứng dụng mẫu được chạy bằng Docker Compose và các container image dùng cho microservices workload. Hệ thống hiện sử dụng bộ demo gồm nhiều dịch vụ độc lập, traffic generator, frontend và các backend bằng nhiều ngôn ngữ.
 
-The services are intentionally lightweight and designed to be easy to deploy and monitor. They simulate real microservice behavior, expose metrics for Prometheus, and interact with PostgreSQL so the platform can generate training data for RCA and ML-based diagnosis.
+Các service được thiết kế để:
 
----
+- Tạo luồng request liên tục trong môi trường local hoặc Kubernetes.
+- Thử nghiệm giao tiếp giữa nhiều microservices.
+- Cung cấp workload phục vụ thu thập metrics, fault injection và dữ liệu RCA.
+- Đóng gói từng service thành Docker image riêng.
 
-## Purpose
-
-The microservices in this project exist to:
-
-- generate HTTP traffic against Kubernetes workloads,
-- produce structured logs and metrics for Prometheus/Grafana,
-- simulate service-to-service communication,
-- model failure patterns such as latency spikes and payment errors,
-- provide a realistic environment for incident analysis and root-cause prediction.
-
-This directory is not intended to be a production-grade distributed system. It is a small benchmark-style application used for research and learning.
-
----
-
-## Service Architecture
-
-```text
-Internet
-  ↓
-ALB / Ingress
-  ↓
-API Gateway
-  ├── Order Service ──> PostgreSQL (order)
-  └── Payment Service ──> PostgreSQL (payment)
-```
-
-### Services
-
-| Service | Responsibility |
-|---------|----------------|
-| API Gateway | Entry point for external traffic. Routes requests to the downstream services and exposes `/metrics`. |
-| Order Service | Handles order creation and retrieval. Connects to PostgreSQL and exposes metrics. |
-| Payment Service | Simulates payment processing and can fail under controlled conditions for fault injection scenarios. |
-| PostgreSQL | Persistent database dependency for the application. Used by the order flow and optionally by payment-related logic. |
-
----
-
-## Communication Model
-
-- Services communicate over HTTP using Kubernetes service DNS.
-- Internal requests should use names such as:
-  - `http://order-service.<namespace>.svc.cluster.local`
-  - `http://payment-service.<namespace>.svc.cluster.local`
-  - `http://api-gateway.<namespace>.svc.cluster.local`
-- The system uses a simple Kubernetes service model and does not require a service mesh.
-- Prometheus scrapes metrics by exposing a `/metrics` endpoint in each service.
-
----
-
-## Required Metrics
-
-Each service should expose Prometheus-compatible metrics, especially:
-
-| Metric | Type | Purpose |
-|--------|------|---------|
-| `http_requests_total` | Counter | Number of requests, labelled by path and status code |
-| `http_request_duration_seconds` | Histogram | Request latency distribution |
-| `http_requests_in_flight` | Gauge | Number of requests currently being processed |
-
-These metrics are essential for RCA training data and Grafana dashboards.
-
----
-
-## Directory Structure
+## Kiến trúc thư mục
 
 ```text
 microservices/
-├── api-gateway/
-│   ├── Dockerfile
-│   ├── main.py
-│   └── requirements.txt
-├── order-service/
-│   ├── Dockerfile
-│   ├── main.py
-│   └── requirements.txt
-├── payment-service/
-│   ├── Dockerfile
-│   ├── main.py
-│   └── requirements.txt
 ├── docker-compose.yml
-├── docker-compose.ecr.yml
-├── README.md
-└── test_script.sh
+├── docker-compose.local.yml
+├── .env.example
+├── test_script.sh
+├── test_script.ps1
+├── services/
+│   ├── adservice/
+│   ├── cartservice/
+│   ├── checkoutservice/
+│   ├── currencyservice/
+│   ├── emailservice/
+│   ├── frontend/
+│   ├── loadgenerator/
+│   ├── paymentservice/
+│   ├── productcatalogservice/
+│   ├── recommendationservice/
+│   ├── shippingservice/
+│   └── shoppingassistantservice/
+└── metrics/
+    ├── api_logs.txt
+    ├── order-service_logs.txt
+    └── payment-service_logs.txt
 ```
 
----
+## Danh sách service
 
-## Local Development
+| Service | Vai trò chính |
+|---|---|
+| `frontend` | Giao diện và entry point của ứng dụng |
+| `loadgenerator` | Sinh traffic tự động để tạo workload |
+| `adservice` | Cung cấp quảng cáo |
+| `cartservice` | Quản lý giỏ hàng |
+| `checkoutservice` | Điều phối luồng thanh toán |
+| `currencyservice` | Chuyển đổi tiền tệ |
+| `emailservice` | Gửi email thông báo |
+| `paymentservice` | Xử lý thanh toán |
+| `productcatalogservice` | Quản lý danh mục sản phẩm |
+| `recommendationservice` | Gợi ý sản phẩm |
+| `shippingservice` | Tính toán và xử lý vận chuyển |
+| `shoppingassistantservice` | Hỗ trợ tìm kiếm hoặc tư vấn mua sắm |
 
-Use Docker Compose for local development and testing before pushing images to ECR.
+Mỗi thư mục trong `services/` có Dockerfile riêng. Một số service có README hoặc mã nguồn nội bộ riêng; xem tài liệu trong thư mục tương ứng khi cần thay đổi implementation.
 
-### Start the stack locally
+## Yêu cầu
+
+- Docker Engine hoặc Docker Desktop.
+- Docker Compose V2 (`docker compose`).
+- Python 3.11+ nếu cần chạy các script kiểm tra hoặc thu thập telemetry.
+- AWS CLI và quyền truy cập ECR nếu muốn push image lên Amazon ECR.
+
+## Cấu hình biến môi trường
+
+Tạo file `.env` từ mẫu:
 
 ```bash
-docker compose up --build
+cd microservices
+cp .env.example .env
 ```
 
-### Stop the stack
+Các biến thường dùng:
+
+| Biến | Mục đích |
+|---|---|
+| `IMAGE_TAG` | Tag dùng cho các Docker image local |
+| `ORDER_DB_PASSWORD` | Mật khẩu database Order |
+| `PAYMENT_DB_PASSWORD` | Mật khẩu database Payment |
+
+Không commit file `.env` hoặc mật khẩu thật.
+
+## Chạy bằng Docker Compose
+
+Compose local build image trực tiếp từ các thư mục service:
 
 ```bash
-docker compose down
+export IMAGE_TAG=dev
+docker compose -f microservices/docker-compose.local.yml up --build
 ```
 
-### Check service health
+Kiểm tra container đang chạy:
 
 ```bash
-docker compose ps
+docker compose -f microservices/docker-compose.local.yml ps
 ```
 
-### View logs
+Xem log:
 
 ```bash
-docker compose logs -f
+docker compose -f microservices/docker-compose.local.yml logs -f
 ```
 
----
+Dừng stack:
 
-## Docker and ECR Workflow
-
-### Set up environment
 ```bash
-export ECR_REGISTRY=274118253913.dkr.ecr.ap-southeast-1.amazonaws.com
+docker compose -f microservices/docker-compose.local.yml down
+```
+
+Compose chính tại `docker-compose.yml` sử dụng biến `IMAGE_PREFIX` và `IMAGE_TAG` cho image của từng service:
+
+```bash
+export IMAGE_PREFIX=local
+export IMAGE_TAG=dev
+
+docker compose -f microservices/docker-compose.yml build
+docker compose -f microservices/docker-compose.yml up
+```
+
+## Build từng service
+
+Ví dụ build một service:
+
+```bash
+docker build \
+  -t frontend:dev \
+  microservices/services/frontend
+```
+
+Tên image có thể thay đổi tùy environment và registry đích.
+
+## Push image lên Amazon ECR
+
+Cấu hình AWS và registry:
+
+```bash
 export AWS_REGION=ap-southeast-1
-```
-Before pushing images to AWS ECR, authenticate Docker with the target registry.
+export AWS_PROFILE=<aws-profile>
+export ECR_REGISTRY=<account-id>.dkr.ecr.ap-southeast-1.amazonaws.com
 
-### Login to ECR
-
-```bash
 aws ecr get-login-password --region "$AWS_REGION" |
   docker login \
     --username AWS \
     --password-stdin "$ECR_REGISTRY"
 ```
 
-### Validate compose configuration
+Build và push từng image:
 
 ```bash
-docker compose -f microservices/docker-compose.ecr.yml config
+for SERVICE in \
+  adservice \
+  cartservice \
+  checkoutservice \
+  currencyservice \
+  emailservice \
+  frontend \
+  loadgenerator \
+  paymentservice \
+  productcatalogservice \
+  recommendationservice \
+  shippingservice \
+  shoppingassistantservice; do
+
+  docker build \
+    -t "$ECR_REGISTRY/$SERVICE:v1.0.0" \
+    "microservices/services/$SERVICE"
+
+  docker push "$ECR_REGISTRY/$SERVICE:v1.0.0"
+done
 ```
 
-### Build images
+Trong quy trình GitOps của repository, GitHub Actions nên là bước được ưu tiên để build và push image thay vì chạy thủ công.
+
+## Kiểm tra dịch vụ
+
+Với các service được triển khai trên Kubernetes, kiểm tra bằng cách port-forward Service tương ứng.
+
+Ví dụ:
 
 ```bash
-docker compose -f microservices/docker-compose.ecr.yml build order-service payment-service api-gateway
+kubectl port-forward -n microservices svc/frontend 8080:8080
+curl http://localhost:8080/
 ```
 
-### Push images to ECR
+Các script `test_script.sh` và `test_script.ps1` là ví dụ smoke test cũ cho môi trường local hoặc các service trên port `8000`, `8001` và `8002`. Hãy đối chiếu port và Service hiện có trước khi chạy vì compose hiện tại có thể không expose cùng endpoint.
 
 ```bash
-docker compose -f microservices/docker-compose.ecr.yml push order-service payment-service api-gateway
+bash microservices/test_script.sh
 ```
 
----
+## Docker và Secrets
 
-## Notes for Deployment
+- Không hardcode credential trong Dockerfile hoặc Compose file.
+- Truyền database password qua Kubernetes Secret trong quá trình triển khai EKS.
+- Dùng environment variable hoặc ConfigMap cho cấu hình không nhạy cảm.
+- Dùng tag image bất biến như Git SHA hoặc SemVer cho release.
+- Tránh dùng `latest` cho môi trường staging và production.
 
-- Use a dedicated ECR repository per service or a naming strategy consistent with the project.
-- Keep the runtime image lightweight, preferably using Python slim images.
-- Tag images with the Git SHA or a stable environment tag before pushing.
-- In Kubernetes, inject environment variables and database credentials through ConfigMaps and Secrets rather than hardcoding them into the image.
+## Liên quan đến Kubernetes
 
----
+Manifest triển khai workload nằm ngoài thư mục này:
 
-## Current Status
+- [Kustomize base](../kubernetes/base/)
+- [Environment overlays](../kubernetes/overlays/)
+- [PostgreSQL manifests](../kubernetes/postgres/)
+- [Monitoring](../monitoring/)
 
-This directory is the service layer for the application. The project is in active deployment and observability setup, and the microservices are expected to be containerized and deployed into the EKS cluster as part of the Kubernetes rollout.
-
-The repository currently includes the service structure, Docker Compose definitions, and the image build/publish commands needed for deployment to ECR and Kubernetes.
-
----
-
-## Useful Commands Summary
-
-```bash
-# Local run
-
-export ECR_REGISTRY=274118253913.dkr.ecr.ap-southeast-1.amazonaws.com
-export AWS_REGION=ap-southeast-1
-
-docker compose up --build
-
-docker compose logs -f
-
-docker compose down
-
-# ECR login
-aws ecr get-login-password --region "$AWS_REGION" |
-  docker login \
-    --username AWS \
-    --password-stdin "$ECR_REGISTRY"
-
-# Build and push
-
-docker compose -f microservices/docker-compose.ecr.yml build order-service payment-service api-gateway
-docker compose -f microservices/docker-compose.ecr.yml push order-service payment-service api-gateway
-```
+Lệnh triển khai đầy đủ và pipeline promotion được mô tả tại [README gốc](../README.md).
