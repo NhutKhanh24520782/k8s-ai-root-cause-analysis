@@ -11,10 +11,18 @@ locals {
 
   # ECR repositories required by the project
   ecr_repos = [
-    "api-gateway",
-    "order-service",
+    "email-service",
+    "product-catalog-service",
+    "recommendation-service",
+    "shopping-assistant-service",
+    "shipping-service",
+    "checkout-service",
     "payment-service",
-    "rca-api",
+    "currency-service",
+    "cart-service",
+    "frontend",
+    "ad-service",
+    "load-generator",
   ]
 }
 

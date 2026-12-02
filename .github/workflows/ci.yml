@@ -88,22 +88,6 @@ jobs:
     outputs:
       registry: ${{ steps.login-ecr.outputs.registry }}
       image_tag: ${{ steps.extract-tag.outputs.tag }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: api-gateway
-            context: microservices/services/api-gateway
-            dockerfile: microservices/services/api-gateway/Dockerfile
-          - service: order-service
-            context: microservices/services/order-service
-            dockerfile: microservices/services/order-service/Dockerfile
-          - service: payment-service
-            context: microservices/services/payment-service
-            dockerfile: microservices/services/payment-service/Dockerfile
-          # - service: rca-api
-          #   context: .
-          #   dockerfile: rca-api/Dockerfile
 
     steps:
       - uses: actions/checkout@v4
