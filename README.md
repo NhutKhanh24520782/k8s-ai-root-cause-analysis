@@ -1,361 +1,376 @@
 # AI-Powered Root Cause Analysis for Kubernetes Microservices
 
-> **Status:** Active GitOps implementation.  
-> Microservices, Amazon EKS infrastructure, GitHub Actions CI/CD, and ArgoCD deployment are implemented.
+Hệ thống mẫu AIOps sử dụng telemetry của Kubernetes để phát hiện lỗi, thu thập dữ liệu sự cố và dự đoán nguyên nhân gốc bằng Machine Learning. Dự án chạy trên Amazon EKS, kết hợp Terraform, Prometheus, Grafana, GitHub Actions, ArgoCD và Kustomize.
 
----
+## Mục lục
 
-## Table of Contents
+- [Tính năng chính](#tính-năng-chính)
+- [Kiến trúc](#kiến-trúc)
+- [Cấu trúc repository](#cấu-trúc-repository)
+- [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)
+- [Triển khai cơ sở hạ tầng](#triển-khai-cơ-sở-hạ-tầng)
+- [Triển khai ứng dụng](#triển-khai-ứng-dụng)
+- [Pipeline CI/CD GitOps](#pipeline-cicd-gitops)
+- [Thu thập dữ liệu và huấn luyện ML](#thu-thập-dữ-liệu-và-huấn-luyện-ml)
+- [Giám sát](#giám-sát)
+- [Kiểm tra hệ thống](#kiểm-tra-hệ-thống)
+- [Trạng thái triển khai](#trạng-thái-triển-khai)
+- [Dọn dẹp tài nguyên](#dọn-dẹp-tài-nguyên)
 
-1. [Overview](#overview)
-2. [Problem Statement](#problem-statement)
-3. [MVP Objectives](#mvp-objectives)
-4. [Architecture](#architecture)
-5. [Component Responsibilities](#component-responsibilities)
-6. [Repository Structure](#repository-structure)
-7. [Technology Stack](#technology-stack)
-8. [Implementation Roadmap](#implementation-roadmap)
-9. [Development Prerequisites](#development-prerequisites)
-10. [AWS Cost Considerations](#aws-cost-considerations)
-11. [Project Status](#project-status)
+## Tính năng chính
 
----
+- Microservices minh họa gồm API Gateway, Order Service và Payment Service.
+- PostgreSQL riêng cho Order và Payment service.
+- Quan sát bằng Prometheus và Grafana.
+- Bơm lỗi có kiểm soát: CPU stress, memory leak, database slowness, payment failure và network latency.
+- Thu thập telemetry và tạo dataset có `run_id` để tránh rò rỉ dữ liệu thời gian.
+- Feature Engineering và huấn luyện mô hình với scikit-learn cùng MLflow.
+- Phân loại 6 trạng thái:
+  `normal`, `cpu_stress`, `payment_failure`, `db_slowness`, `memory_leak`, `network_latency`.
+- Cấu hình môi trường `dev`, `staging` và `prod` bằng Kustomize.
+- CI/CD theo GitOps: GitHub Actions build/push image, ArgoCD đồng bộ manifest.
 
-## Overview
-
-This project builds a **Machine Learning system** that automatically identifies the likely root cause of incidents in a Kubernetes-based microservices application running on AWS EKS. It combines real-time observability (Prometheus and Grafana), controlled incident generation, supervised ML classification (scikit-learn / MLflow), and a REST prediction API (FastAPI) into an end-to-end GitOps pipeline driven by **GitHub Actions** and **ArgoCD**.
-
-The system is designed and implemented by a four-person university project team.
-
----
-
-## Problem Statement
-
-Operating a microservices application on Kubernetes introduces significant operational complexity. When an incident occurs—such as elevated error rates, increased latency, or unexpected resource consumption—identifying the root cause requires correlating metrics across many services, which is slow and error-prone when done manually.
-
-This project addresses that problem by training a classifier on labeled observability metrics collected during controlled incidents. Once deployed, the system predicts the likely root-cause category for a given set of metrics, reducing mean time to diagnosis (MTTD).
-
----
-
-## MVP Objectives
-
-1. Deploy a minimal three-service microservices application (API Gateway, Order Service, Payment Service) on Amazon EKS.
-2. Install Prometheus and Grafana to collect and visualise service metrics.
-3. Run a set of controlled incidents and collect labeled metric snapshots.
-4. Train a Random Forest classifier to distinguish between incident root-cause categories.
-5. Track experiments and model artifacts with MLflow.
-6. Expose predictions through a FastAPI endpoint (`POST /predict`).
-7. Automate the build, test, and deployment pipeline using a modern GitOps workflow with GitHub Actions and ArgoCD.
-
-The MVP does **not** include: distributed tracing, log aggregation (Loki), chaos engineering frameworks, auto-remediation, or production-grade multi-environment Terraform.
-
----
-
-## Architecture
-
-The system uses a **GitOps-driven continuous integration and deployment architecture** powered by **GitHub Actions** and **ArgoCD**, running on **Amazon EKS** in `ap-southeast-1`.
+## Kiến trúc
 
 ```mermaid
-graph TD
-    subgraph Developer["Developer / Operator"]
-        DEV["Developer"]
-        GIT["GitHub Repository\n(Manifests & Code)"]
+flowchart LR
+    DEV[Developer] -->|Push SemVer tag| GH[GitHub Repository]
+    GH -->|Tag-triggered workflow| CI[GitHub Actions CI]
+    CI -->|Build & push| ECR[Amazon ECR]
+    DEV -->|Manual approve| CD[GitHub Actions Promotion]
+    CD -->|Update Kustomize overlay| GH
+    GH -->|Desired state| ARGO[ArgoCD]
+
+    subgraph AWS["AWS / Amazon EKS"]
+        ARGO --> MS[Microservices]
+        MS --> GW[API Gateway]
+        GW --> ORDER[Order Service]
+        GW --> PAYMENT[Payment Service]
+        ORDER --> DB1[(Order PostgreSQL)]
+        PAYMENT --> DB2[(Payment PostgreSQL)]
+        MS --> PROM[Prometheus]
+        PROM --> GRAFANA[Grafana]
+        PROM --> COLLECT[Metric Collector]
+        COLLECT --> DATA[Training Dataset]
+        DATA --> ML[ML Pipeline]
+        ML --> RCA[RCA API / Prediction Service]
     end
-
-    subgraph Actions["GitHub Actions CI/CD"]
-        CI["CI Workflow (ci.yml)\n• Triggered by SemVer tag (v*.*.*)\n• Build & test microservices\n• Push images to Amazon ECR\n• Create GitHub Release"]
-        CD_APPROVE["CD Workflow (cd-approve.yml)\n• Manual Dispatch Promotion\n• Validate SemVer tag in ECR\n• Update Kustomize Overlay Tag\n• Commit & push to Git [skip ci]"]
-    end
-
-    subgraph AWS["AWS Cloud (ap-southeast-1)"]
-        ECR["Amazon ECR\n(api-gateway, order-service,\npayment-service, rca-api)"]
-
-        subgraph EKS["Amazon EKS Cluster"]
-            subgraph GitOps["GitOps Controller"]
-                ARGOCD["ArgoCD Controller\n(App-of-Apps)\n• microservices-dev\n• microservices-staging\n• microservices-prod"]
-            end
-
-            subgraph Workloads["Namespace: microservices"]
-                GW["API Gateway"]
-                ORDER["Order Service"]
-                PAYMENT["Payment Service"]
-                ORDER_DB[("PostgreSQL\norder-db")]
-                PAYMENT_DB[("PostgreSQL\npayment-db")]
-            end
-
-            subgraph Observability["Observability"]
-                PROM["Prometheus"]
-                GRAFANA["Grafana"]
-            end
-
-            subgraph ML_Stack["Namespace: ml-stack"]
-                RCA["RCA API (FastAPI)"]
-                MLFLOW["MLflow Tracking"]
-            end
-        end
-
-        S3_DATA["Amazon S3\n(ML Datasets / Artifacts)"]
-    end
-
-    DEV -->|push tag v*.*.*| GIT
-    GIT -->|trigger| CI
-    CI -->|docker push v1.0.x| ECR
-    DEV -->|workflow_dispatch promotion| CD_APPROVE
-    CD_APPROVE -->|verify image tag| ECR
-    CD_APPROVE -->|git commit newTag| GIT
-
-    GIT -->|poll / webhook desired state| ARGOCD
-    ARGOCD -->|reconcile & apply| Workloads
-    ARGOCD -->|reconcile & apply| ML_Stack
-    Workloads -->|pull image| ECR
-
-    GW --> ORDER
-    GW --> PAYMENT
-    ORDER --> ORDER_DB
-    PAYMENT --> PAYMENT_DB
-    ORDER --> PROM
-    PAYMENT --> PROM
-    GW --> PROM
-    PROM --> GRAFANA
-    PROM -->|metric snapshots| S3_DATA
-    S3_DATA -->|training data| RCA
-    RCA --> MLFLOW
 ```
 
-### GitOps Workflow Overview
+Luồng vận hành chính:
 
-The architecture enforces strict separation between code integration, configuration promotion, and runtime synchronization:
+1. Terraform cung cấp VPC, EKS, node group, ECR và IAM.
+2. GitHub Actions build và push image với tag SemVer.
+3. Workflow promotion xác nhận tag tồn tại trong ECR, sau đó cập nhật manifest Kustomize.
+4. ArgoCD phát hiện thay đổi trong Git và đồng bộ workload lên EKS.
+5. Prometheus thu thập metrics; fault injection tạo các nhãn dữ liệu huấn luyện.
+6. Mô hình ML dự đoán nguyên nhân gốc từ snapshot observability.
 
-1. **Continuous Integration (GitHub Actions `ci.yml`)**:
-   - **Trigger**: Git tag creation matching SemVer format `v*.*.*` (e.g. `v1.0.6`).
-   - **Build & Push**: Builds Docker images for `api-gateway`, `order-service`, and `payment-service`. Tags each image with the exact release tag and pushes them to Amazon ECR.
-   - **Release**: Automatically publishes a GitHub Release with release notes and immutable image references.
+## Cấu trúc repository
 
-2. **Continuous Delivery & Promotion (`cd-approve.yml`)**:
-   - **Trigger**: Manual `workflow_dispatch` by an authorized team member specifying target environment (`dev`, `staging`, `prod`) and `image_tag` (e.g. `v1.0.6`).
-   - **Verification**: Validates SemVer formatting and verifies that the image tags actually exist in Amazon ECR via AWS CLI before touching manifests.
-   - **Manifest Update**: Modifies the Kustomize overlay (`kubernetes/overlays/<env>/kustomization.yaml`) by updating the `newTag` fields.
-   - **Git Commit**: Commits and pushes the manifest change back to GitHub with `[skip ci]`. Git remains the single source of truth for the cluster state.
-
-3. **Continuous Deployment via ArgoCD (Pull-based GitOps)**:
-   - **Deployment Model**: ArgoCD runs inside the EKS cluster (`argocd` namespace) and continuously compares cluster state against desired state in Git.
-   - **App-of-Apps Pattern**: An overarching root application (`argocd/apps/app-of-apps.yaml`) generates environment-specific ArgoCD Applications (`microservices-dev`, `microservices-staging`, `microservices-prod`).
-   - **Self-Healing & Pruning**: Automated drift detection instantly reconciles any unauthorized out-of-band changes (`selfHeal: true`, `prune: true`).
-   - **Sync Waves**: `kubernetes/base/namespaces.yaml` uses `argocd.argoproj.io/sync-wave: "-1"` to guarantee namespaces (`microservices`, `ml-stack`) exist before workloads are deployed.
-
-4. **Kustomize Base vs. Overlays Architecture**:
-   - `kubernetes/base/`: Contains clean, environment-agnostic resource definitions (Deployments, Services, ConfigMaps, Namespaces). It defines *what* runs.
-   - `kubernetes/overlays/<env>/`: Customizes *how* it runs in each target environment without duplicating YAML code:
-     - `dev`: Replicas = 1, tracking active release tags.
-     - `staging` / `prod`: Replicas = 2+, strict resource quotas, production config.
-   - *Note on Legacy Directory:* The older `kubernetes/microservices/` directory contained static, non-templated manifests. It has been replaced by the structured Kustomize `base/` and `overlays/` pattern.
-
----
-
-## Component Responsibilities
-
-| Directory | Technology | Responsibility |
-|-----------|-----------|----------------|
-| `services/` | Python / Docker | Microservice source code (API Gateway, Order Service, Payment Service) |
-| `.github/workflows/` | GitHub Actions | CI build/push on tags (`ci.yml`) and manual GitOps promotion (`cd-approve.yml`) |
-| `argocd/` | ArgoCD | GitOps App-of-Apps and environment application declarations (`apps/`, `install/`) |
-| `kubernetes/base/` | Kustomize / K8s | Shared environment-agnostic Kubernetes manifests (Deployments, Services, Namespaces) |
-| `kubernetes/overlays/` | Kustomize / K8s | Environment-specific overlays (`dev/`, `staging/`, `prod/`) with image tags and replicas |
-| `kubernetes/postgres/` | StatefulSet / PVC | Dedicated PostgreSQL database manifests for `order-db` and `payment-db` |
-| `terraform/` | Terraform / AWS | Infrastructure as Code: VPC, EKS, ECR, IAM, S3 |
-| `monitoring/` | Prometheus, Grafana, Helm | Metrics collection and visualisation |
-| `ml/` | Python, scikit-learn, MLflow | Dataset preparation, model training, evaluation, experiment tracking |
-| `rca-api/` | FastAPI, Docker | REST API serving RCA predictions |
-| `jenkins/` | Jenkins | Legacy CI/CD pipeline documentation (superseded by GitHub Actions + ArgoCD) |
-| `scripts/` | Bash / Python | Operational scripts: incident generation, metric collection, health checks |
-| `docs/` | Markdown | Architecture documentation, dataset schema, evaluation results |
-
----
-
-## Repository Structure
-
-```
-ai-root-cause-analysis/
-├── README.md                   ← This file
-├── .gitignore
-├── .dockerignore
-├── .env.example
-├── .github/
-│   └── workflows/
-│       ├── ci.yml              ← Tag-triggered CI (build & push to ECR, GitHub release)
-│       ├── cd-approve.yml      ← Manual approval CD (updates Kustomize overlays)
-│       └── cicd.yml.legacy     ← Legacy monolithic pipeline
-├── argocd/
-│   ├── README.md               ← ArgoCD installation and setup guide
-│   ├── install/                ← Namespace and core ArgoCD install manifests
-│   └── apps/
-│       ├── app-of-apps.yaml    ← Root application managing all environments
-│       ├── microservices-dev.yaml
-│       ├── microservices-staging.yaml
-│       └── microservices-prod.yaml
-├── services/                   ← Microservice source code (API Gateway, Order, Payment)
+```text
+.
+├── .github/workflows/        CI và promotion workflow
+├── argocd/                   ArgoCD install và Application/App-of-Apps
 ├── kubernetes/
-│   ├── base/                   ← Kustomize base manifests (Deployments, Services, Namespaces)
-│   ├── overlays/               ← Kustomize environment overlays
-│   │   ├── dev/                ← Dev environment overlay (active release tags)
-│   │   ├── staging/            ← Staging environment overlay
-│   │   └── prod/               ← Production environment overlay
-│   ├── postgres/               ← Dedicated PostgreSQL databases (order-db, payment-db)
-│   └── README.md               ← Kubernetes & Kustomize documentation
-├── terraform/                  ← AWS infrastructure (VPC, EKS, ECR, IAM, S3)
-├── monitoring/                 ← Prometheus and Grafana setup documentation
-├── ml/                         ← ML pipeline documentation and training scripts
-├── rca-api/                    ← FastAPI RCA prediction service documentation
-├── jenkins/                    ← Legacy CI/CD documentation
-├── scripts/                    ← Operational scripts (incident generation, verification)
-└── docs/                       ← Architecture and methodology documentation
+│   ├── base/                 Manifest dùng chung
+│   ├── overlays/             Cấu hình dev, staging, prod
+│   ├── postgres/             PostgreSQL cho Order và Payment
+│   └── microservices/        Manifest legacy/triển khai thủ công
+├── microservices/
+│   ├── services/             Mã nguồn 3 service chính
+│   └── docker-compose*.yml   Chạy local bằng Docker Compose
+├── terraform/                VPC, EKS, ECR, IAM và bootstrap state
+├── monitoring/               Prometheus, Grafana và Helm values
+├── ml/                       Dataset, notebook, feature engineering và training
+├── rca-api/                  Pydantic schema và tài liệu dự kiến cho API
+├── scripts/
+│   ├── fault_injection/      Sinh lỗi trên workload
+│   └── data_collection/      Thu thập, làm sạch và tạo dataset
+└── docs/                     Evaluation và biên bản bàn giao
 ```
 
----
+## Chuẩn bị môi trường
 
-## Technology Stack
+| Công cụ | Phiên bản khuyến nghị |
+|---|---|
+| AWS CLI | v2 |
+| Terraform | >= 1.10 |
+| kubectl | Tương thích Kubernetes/EKS |
+| Helm | >= 3.14 |
+| Docker | Phiên bản ổn định |
+| Python | >= 3.11 |
+| Git | Phiên bản mới |
 
-| Category | Technology | Version target |
-|----------|-----------|----------------|
-| Cloud | AWS (VPC, EKS, ECR, IAM, S3) | Current |
-| Infrastructure as Code | Terraform | ≥ 1.10 (for S3 native locking) |
-| Container runtime | Docker | Current stable |
-| Orchestration | Kubernetes | ≥ 1.29 (EKS managed) |
-| Manifest Management | Kustomize | Built into kubectl / ArgoCD |
-| GitOps CD | ArgoCD | ≥ 2.10 |
-| CI Pipeline & Automation | GitHub Actions | Current |
-| Observability | Prometheus, Grafana | Helm kube-prometheus-stack |
-| ML framework | scikit-learn | ≥ 1.4 |
-| Experiment tracking | MLflow | ≥ 2.x |
-| Prediction API | FastAPI | ≥ 0.111 |
-| Databases | PostgreSQL | ≥ 15 (Alpine) |
-| Language | Python | ≥ 3.11 |
-| Version control | Git, GitHub | — |
-
----
-
-## Implementation Roadmap
-
-### Phase 1 — Repository Initialisation
-- Create the project skeleton, directory structure, and README files.
-- Establish `.gitignore`, `.dockerignore`, and `.env.example`.
-- Document the S3 remote-state design and Terraform workflow.
-
-### Phase 2 — Bootstrap Terraform Remote State
-- Create the S3 state bucket manually (or with a dedicated bootstrap script) in `ap-southeast-1`.
-- Enable Block Public Access, versioning, and SSE-S3 encryption on the bucket.
-- Run `terraform init` in `terraform/` to migrate local state to S3.
-- Commit `.terraform.lock.hcl` after initialization.
-
-### Phase 3 — Provision AWS Infrastructure
-- Author Terraform configuration for VPC, subnets, Internet Gateway, NAT Gateway, EKS cluster, managed node group, IAM roles, and ECR repositories.
-- Run `terraform plan` and review; run `terraform apply` after team sign-off.
-
-### Phase 4 — Build and Push Container Images (CI)
-- Write Dockerfiles for each microservice (`api-gateway`, `order-service`, `payment-service`, `rca-api`).
-- Configure GitHub Actions CI (`ci.yml`) to automatically build and push SemVer-tagged images (`v*.*.*`) to Amazon ECR.
-
-### Phase 5 — Deploy Microservices to EKS via GitOps (CD)
-- Author Kustomize base manifests (`kubernetes/base/`) and environment overlays (`kubernetes/overlays/dev`, `staging`, `prod`).
-- Deploy PostgreSQL stateful workloads for Order and Payment services.
-- Configure ArgoCD App-of-Apps for automated, declarative GitOps deployments.
-
-### Phase 6 — Install Prometheus and Grafana
-- Deploy `kube-prometheus-stack` via Helm.
-- Configure scrape targets and verify metrics are collected.
-- Import or build Grafana dashboards for key service metrics.
-
-### Phase 7 — Incident Generation and Metric Collection
-- Write scripts to inject controlled incidents (CPU stress, payment failure, database slowness).
-- Collect labeled metric snapshots and store them in S3.
-
-### Phase 8 — Train and Evaluate the ML Model
-- Prepare the dataset and engineer features from raw metrics.
-- Train a threshold-based baseline and a Random Forest classifier.
-- Evaluate with Precision, Recall, Macro-F1, and a confusion matrix.
-
-### Phase 9 — Track Experiments with MLflow
-- Log parameters, metrics, and model artifacts to MLflow for each run.
-- Register the best model in the MLflow Model Registry.
-
-### Phase 10 — Deploy the RCA API
-- Implement the FastAPI service with `GET /health` and `POST /predict`.
-- Package as a Docker image, push to ECR, and deploy to EKS.
-- Load the registered MLflow model artifact at startup.
-
-### Phase 11 — GitOps Release Promotion & CD Approval
-- Implement `cd-approve.yml` manual promotion workflow.
-- Validate release image tags against ECR using AWS credentials / OIDC.
-- Automatically update Kustomize overlays and sync changes via ArgoCD self-healing.
-
-### Phase 12 — End-to-End Evaluation
-- Run a full incident scenario and verify that the RCA API returns the correct root-cause class.
-- Document results, latency, and model accuracy in `docs/`.
-
----
-
-## Development Prerequisites
-
-The following tools must be installed on each developer's machine before starting work:
-
-| Tool | Minimum version | Installation reference |
-|------|----------------|----------------------|
-| AWS CLI | v2 | https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html |
-| Terraform | ≥ 1.10 | https://developer.hashicorp.com/terraform/install |
-| kubectl | Matches EKS version | https://kubernetes.io/docs/tasks/tools/ |
-| Helm | ≥ 3.14 | https://helm.sh/docs/intro/install/ |
-| Docker Desktop | Current stable | https://www.docker.com/products/docker-desktop |
-| Python | ≥ 3.11 | https://www.python.org/downloads/ |
-| Git | ≥ 2.40 | https://git-scm.com/downloads |
-
-Authenticate the AWS CLI with an IAM identity that has appropriate permissions before running any Terraform or `kubectl` commands:
+Xác thực AWS CLI trước khi tạo hạ tầng:
 
 ```bash
-aws configure          # or set AWS_PROFILE / AWS_DEFAULT_REGION
-aws sts get-caller-identity   # verify your identity
+aws configure
+aws sts get-caller-identity
 ```
 
----
+Cài dependencies cho ML:
 
-## AWS Cost Considerations
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r ml/requirements.txt
+```
 
-Running the MVP incurs AWS charges. The main cost drivers are:
+## Triển khai cơ sở hạ tầng
 
-| Resource | Approximate cost indicator |
-|----------|--------------------------|
-| EKS cluster control plane | ~USD 0.10/hour |
-| EC2 node group (e.g., 2× t3.medium) | ~USD 0.04–0.09/hour per node |
-| NAT Gateway | ~USD 0.045/hour + data transfer |
-| Application Load Balancer | ~USD 0.008/hour + LCU charges |
-| ECR storage | Low for MVP image sizes |
-| S3 (state, datasets) | Negligible for MVP data volumes |
+Khởi tạo remote state trước:
 
-**Cost control actions:**
-- Destroy the EKS cluster and node group when not actively working (`terraform destroy`).
-- Do **not** destroy the S3 state bucket with the main infrastructure unless you are retiring the project entirely.
-- Set up an AWS Budget alert at a comfortable threshold before applying infrastructure.
-- Use `t3.medium` or smaller instance types for the node group during development.
+```bash
+cd terraform/bootstrap
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform apply
+cd ../..
+```
 
----
+Cập nhật S3 bucket trong `terraform/backend.tf`, sau đó khởi tạo và áp dụng hạ tầng:
 
-## Project Status
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+```
 
-| Component | Status |
-|-----------|--------|
-| Repository skeleton and documentation | ✅ Complete |
-| S3 remote-state design | ✅ Documented |
-| AWS infrastructure (Terraform VPC, EKS, ECR) | ✅ Provisioned |
-| Microservice source code (Gateway, Order, Payment) | ✅ Complete |
-| Kubernetes Kustomize Base & Overlays | ✅ Implemented |
-| Dedicated PostgreSQL Databases | ✅ Deployed |
-| ArgoCD GitOps Engine (App-of-Apps) | ✅ Deployed & Active |
-| GitHub Actions CI/CD (SemVer Tag & CD Approve) | ✅ Deployed & Active |
-| Prometheus / Grafana setup | ✅ implemented |
-| Incident generation scripts | ⏳ Not started |
-| ML training pipeline | ⏳ Not started |
-| MLflow integration | ⏳ Not started |
-| RCA API (FastAPI) | ⏳ Staged for ML integration |
+Cấu hình `kubectl` bằng output `kubeconfig_command` hoặc lệnh tương tự:
 
----
+```bash
+aws eks update-kubeconfig \
+  --region ap-southeast-1 \
+  --name ai-rca-dev-cluster
 
-*Project team: four-person university group. Questions or contributions: open a GitHub issue or pull request.*
+kubectl get nodes
+```
+
+Chi tiết cấu hình và chi phí AWS nằm trong [terraform/README.md](terraform/README.md).
+
+## Triển khai ứng dụng
+
+Tạo namespace:
+
+```bash
+kubectl apply -f kubernetes/base/namespaces.yaml
+```
+
+Tạo Secret cho database. Không commit mật khẩu thật vào Git:
+
+```bash
+kubectl create secret generic order-db-secret \
+  --namespace microservices \
+  --from-literal=POSTGRES_HOST=order-db \
+  --from-literal=POSTGRES_PORT=5432 \
+  --from-literal=POSTGRES_DB=orders_db \
+  --from-literal=POSTGRES_USER=order_user \
+  --from-literal=POSTGRES_PASSWORD='<order-password>'
+
+kubectl create secret generic payment-db-secret \
+  --namespace microservices \
+  --from-literal=POSTGRES_HOST=payment-db \
+  --from-literal=POSTGRES_PORT=5432 \
+  --from-literal=POSTGRES_DB=payment_db \
+  --from-literal=POSTGRES_USER=payment_user \
+  --from-literal=POSTGRES_PASSWORD='<payment-password>'
+```
+
+Triển khai PostgreSQL và workload bằng Kustomize:
+
+```bash
+kubectl apply -f kubernetes/postgres/order_db/
+kubectl apply -f kubernetes/postgres/payment_db/
+kubectl apply -k kubernetes/overlays/dev
+```
+
+Kiểm tra tài nguyên:
+
+```bash
+kubectl get pods,pvc,svc -n microservices
+kubectl rollout status deployment/api-gateway -n microservices
+kubectl rollout status deployment/order-service -n microservices
+kubectl rollout status deployment/payment-service -n microservices
+```
+
+## Pipeline CI/CD GitOps
+
+### CI
+
+Tạo release SemVer để build và push image lên ECR:
+
+```bash
+git tag v1.0.8
+git push origin v1.0.8
+```
+
+Workflow `ci.yml` build `api-gateway`, `order-service` và `payment-service`, sau đó tạo GitHub Release.
+
+### Promotion/CD
+
+Trên GitHub, chạy workflow **CD — Approve & Promote (Dispatch)**:
+
+- Chọn service hoặc `all`.
+- Chọn môi trường `dev`, `staging` hoặc `prod`.
+- Nhập release tag như `v1.0.8`.
+- Xác nhận checkbox promotion.
+
+Workflow `cd-approve.yml` kiểm tra tag trong ECR, cập nhật `kustomization.yaml`, commit manifest với `[skip ci]` và để ArgoCD đồng bộ.
+
+Cài ArgoCD:
+
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl apply -f argocd/apps/app-of-apps.yaml
+```
+
+Chi tiết cách vận hành, self-healing và rollback nằm trong [argocd/README.md](argocd/README.md).
+
+## Thu thập dữ liệu và huấn luyện ML
+
+Chạy thử pipeline hoàn toàn offline bằng synthetic dataset:
+
+```bash
+python scripts/data_collection/generate_synthetic_data.py \
+  --samples 900 \
+  --output ml/data/dataset_cleaned.csv
+
+python ml/src/train.py \
+  --data ml/data/dataset_cleaned.csv \
+  --model all
+
+python ml/src/predict.py --sample
+```
+
+Trường hợp đã có cụm EKS và Prometheus:
+
+```bash
+kubectl port-forward -n monitoring \
+  svc/kube-prometheus-stack-prometheus 9090:9090
+```
+
+Bơm một chuỗi incident:
+
+```bash
+python scripts/fault_injection/run_collection_cycle.py \
+  --cycles 2 \
+  --step-duration 180
+```
+
+Thu thập và làm sạch metrics:
+
+```bash
+python scripts/data_collection/collect_metrics.py \
+  --prom-url http://localhost:9090 \
+  --output ml/data/dataset_raw.csv \
+  --window 60m \
+  --step 15s
+
+python scripts/data_collection/export_dataset.py \
+  --input ml/data/dataset_raw.csv \
+  --output ml/data/dataset_cleaned.csv
+
+python ml/src/train.py \
+  --data ml/data/dataset_cleaned.csv \
+  --model all
+```
+
+Mở MLflow UI:
+
+```bash
+mlflow ui --backend-store-uri ./mlruns --port 5000
+```
+
+Kết quả đánh giá hiện được ghi trong [docs/evaluation_results.md](docs/evaluation_results.md), trong khi [docs/handover_b1_to_b2.md](docs/handover_b1_to_b2.md) mô tả contract giữa ML pipeline và RCA API.
+
+## Giám sát
+
+Cài kube-prometheus-stack:
+
+```bash
+helm repo add prometheus-community \
+  https://prometheus-community.github.io/helm-charts
+
+helm repo update
+
+helm upgrade --install kube-prometheus-stack \
+  prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace \
+  --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
+  --wait
+```
+
+Truy cập Grafana:
+
+```bash
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+```
+
+Cấu hình Prometheus và dashboard nằm trong [monitoring/](monitoring/).
+
+## Kiểm tra hệ thống
+
+Port-forward API Gateway:
+
+```bash
+kubectl port-forward -n microservices svc/api-gateway 8000:8000
+```
+
+Chạy smoke test:
+
+```bash
+curl http://localhost:8000/health
+
+curl -X POST http://localhost:8000/orders \
+  -H "Content-Type: application/json" \
+  -d '{"item_name":"Laptop Gaming","quantity":1}'
+
+curl http://localhost:8000/orders
+```
+
+Kiểm tra trạng thái monitoring và ArgoCD:
+
+```bash
+kubectl get pods -n monitoring
+kubectl get applications -n argocd
+kubectl get pods,pvc -n microservices
+```
+
+## Trạng thái triển khai
+
+| Thành phần | Trạng thái |
+|---|---|
+| AWS VPC và EKS bằng Terraform | Đã có cấu hình |
+| ECR repositories | Đã có cấu hình |
+| Microservices và PostgreSQL | Đã có manifest và mã nguồn |
+| Kustomize base/overlays | Đã triển khai |
+| GitHub Actions CI/CD | Đã có workflow |
+| ArgoCD App-of-Apps | Đã có manifest |
+| Prometheus và Grafana | Đã có cấu hình |
+| Fault injection và data collection | Đã có script |
+| ML training và prediction | Đã có pipeline và tài liệu benchmark |
+| MLflow experiment tracking | Đã tích hợp trong training code |
+| RCA API FastAPI | Đang phát triển; hiện có Pydantic schemas |
+
+Các README ở từng thư mục cần được xem là tài liệu vận hành; một số phần có thể mô tả hướng phát triển hoặc kế hoạch tiếp theo.
+
+## Dọn dẹp tài nguyên
+
+```bash
+kubectl delete -f argocd/apps/microservices-dev.yaml --ignore-not-found
+kubectl delete namespace microservices monitoring ml-stack argocd --ignore-not-found
+
+cd terraform
+terraform destroy
+```
+
+> ⚠️ EKS, EC2 node group và NAT Gateway có thể phát sinh chi phí liên tục. Khuyến nghị dọn dẹp tài nguyên sau khi hoàn thành demo và kiểm tra AWS Budget trước khi chạy Terraform.
