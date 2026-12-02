@@ -1,0 +1,85 @@
+services:
+  emailservice:
+    image: emailservice:${IMAGE_TAG}
+    build:
+      context: ./services/emailservice
+      platforms:
+        - linux/amd64
+
+  productcatalogservice:
+    image: productcatalogservice:${IMAGE_TAG}
+    build:
+      context: ./services/productcatalogservice
+      platforms:
+        - linux/amd64
+
+  recommendationservice:
+    image: recommendationservice:${IMAGE_TAG}
+    build:
+      context: ./services/recommendationservice
+      platforms:
+        - linux/amd64
+
+  shoppingassistantservice:
+    image: shoppingassistantservice:${IMAGE_TAG}
+    build:
+      context: ./services/shoppingassistantservice
+      platforms:
+        - linux/amd64
+
+  shippingservice:
+    image: shippingservice:${IMAGE_TAG}
+    build:
+      context: ./services/shippingservice
+      platforms:
+        - linux/amd64
+
+  checkoutservice:
+    image: checkoutservice:${IMAGE_TAG}
+    build:
+      context: ./services/checkoutservice
+      platforms:
+        - linux/amd64
+
+  paymentservice:
+    image: paymentservice:${IMAGE_TAG}
+    build:
+      context: ./services/paymentservice
+      platforms:
+        - linux/amd64
+
+  currencyservice:
+    image: currencyservice:${IMAGE_TAG}
+    build:
+      context: ./services/currencyservice
+      platforms:
+        - linux/amd64
+
+  cartservice:
+    image: cartservice:${IMAGE_TAG}
+    build:
+      context: ./services/cartservice/src
+      dockerfile: Dockerfile
+      platforms:
+        - linux/amd64
+
+  frontend:
+    image: frontend:${IMAGE_TAG}
+    build:
+      context: ./services/frontend
+      platforms:
+        - linux/amd64
+
+  adservice:
+    image: adservice:${IMAGE_TAG}
+    build:
+      context: ./services/adservice
+      platforms:
+        - linux/amd64
+
+  loadgenerator:
+    image: loadgenerator:${IMAGE_TAG}
+    build:
+      context: ./services/loadgenerator
+      platforms:
+        - linux/amd64
