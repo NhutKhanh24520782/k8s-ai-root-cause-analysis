@@ -12,37 +12,37 @@ namespace: microservices-dev
 images:
   - name: ad-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/ad-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: cart-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/cart-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: checkout-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/checkout-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: currency-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/currency-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: email-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/email-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: frontend
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/frontend
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: load-generator
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/load-generator
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: payment-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/payment-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: product-catalog-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/product-catalog-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: recommendation-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/recommendation-service
-    newTag: v1.0.18
+    newTag: v2.0.1
   - name: shipping-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/shipping-service
-    newTag: v1.0.18
+    newTag: v2.0.1
 
   # - name: rca-api
   #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
