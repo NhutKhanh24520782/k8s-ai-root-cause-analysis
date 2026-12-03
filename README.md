@@ -1,36 +1,36 @@
 # AI-Powered Root Cause Analysis for Kubernetes Microservices
 
-Hệ thống mẫu AIOps sử dụng telemetry của Kubernetes để phát hiện lỗi, thu thập dữ liệu sự cố và dự đoán nguyên nhân gốc bằng Machine Learning. Dự án chạy trên Amazon EKS, kết hợp Terraform, Prometheus, Grafana, GitHub Actions, ArgoCD và Kustomize.
+A reference AIOps system that uses Kubernetes telemetry to detect anomalies, collect incident datasets, and predict root causes with Machine Learning. The platform runs on Amazon EKS with Terraform, Prometheus, Grafana, GitHub Actions, ArgoCD, and Kustomize.
 
-## Mục lục
+## Table of Contents
 
-- [Tính năng chính](#tính-năng-chính)
-- [Kiến trúc](#kiến-trúc)
-- [Cấu trúc repository](#cấu-trúc-repository)
-- [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)
-- [Triển khai cơ sở hạ tầng](#triển-khai-cơ-sở-hạ-tầng)
-- [Triển khai ứng dụng](#triển-khai-ứng-dụng)
-- [Pipeline CI/CD GitOps](#pipeline-cicd-gitops)
-- [Thu thập dữ liệu và huấn luyện ML](#thu-thập-dữ-liệu-và-huấn-luyện-ml)
-- [Giám sát](#giám-sát)
-- [Kiểm tra hệ thống](#kiểm-tra-hệ-thống)
-- [Trạng thái triển khai](#trạng-thái-triển-khai)
-- [Dọn dẹp tài nguyên](#dọn-dẹp-tài-nguyên)
+- [Key Features](#key-features)
+- [Architecture](#architecture)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Infrastructure Deployment](#infrastructure-deployment)
+- [Application Deployment](#application-deployment)
+- [GitOps CI/CD Pipeline](#gitops-cicd-pipeline)
+- [Data Collection & ML Training](#data-collection--ml-training)
+- [Monitoring](#monitoring)
+- [Verification](#verification)
+- [Implementation Status](#implementation-status)
+- [Resource Cleanup](#resource-cleanup)
 
-## Tính năng chính
+## Key Features
 
-- Microservices minh họa dựa trên Online Boutique (`frontend`, `checkout-service`, `product-catalog-service`, `cart-service`, `payment-service`, `currency-service`, `shipping-service`, `email-service`, `recommendation-service`, `ad-service`, `load-generator`, cùng manifest dự phòng cho `shopping-assistant-service`).
-- `redis-cart` lưu trạng thái giỏ hàng cho `cart-service` (thay thế PostgreSQL legacy).
-- Quan sát bằng Prometheus và Grafana.
-- Bơm lỗi có kiểm soát: CPU stress, memory leak, database slowness, payment failure và network latency.
-- Thu thập telemetry và tạo dataset có `run_id` để tránh rò rỉ dữ liệu thời gian.
-- Feature Engineering và huấn luyện mô hình với scikit-learn cùng MLflow.
-- Phân loại 6 trạng thái:
+- Sample microservices based on Online Boutique (`frontend`, `checkout-service`, `product-catalog-service`, `cart-service`, `payment-service`, `currency-service`, `shipping-service`, `email-service`, `recommendation-service`, `ad-service`, `load-generator`, plus fallback manifests for `shopping-assistant-service`).
+- `redis-cart` for `cart-service` cart state persistence (replacing legacy PostgreSQL).
+- Observability powered by Prometheus and Grafana (`kube-prometheus-stack`).
+- Controlled fault injection: CPU stress, memory leak, database slowness, payment failure, and network latency.
+- Telemetry collection and dataset generation with `run_id` grouping to prevent time-series data leakage.
+- Feature engineering and model training with scikit-learn and MLflow.
+- Six-class root cause classification:
   `normal`, `cpu_stress`, `payment_failure`, `db_slowness`, `memory_leak`, `network_latency`.
-- Cấu hình môi trường `dev`, `staging` và `prod` bằng Kustomize.
-- CI/CD theo GitOps: GitHub Actions build/push image, ArgoCD đồng bộ manifest.
+- Multi-environment configuration (`dev`, `staging`, `prod`) using Kustomize.
+- GitOps CI/CD: GitHub Actions for building/pushing images and ArgoCD for manifest synchronization.
 
-## Kiến trúc
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -68,59 +68,59 @@ flowchart LR
     end
 ```
 
-Luồng vận hành chính:
+Main operational flow:
 
-1. Terraform cung cấp VPC, EKS, node group, ECR và IAM.
-2. GitHub Actions build và push image với tag SemVer.
-3. Workflow promotion xác nhận tag tồn tại trong ECR, sau đó cập nhật manifest Kustomize.
-4. ArgoCD phát hiện thay đổi trong Git và đồng bộ workload lên EKS.
-5. Prometheus thu thập metrics; fault injection tạo các nhãn dữ liệu huấn luyện.
-6. Mô hình ML dự đoán nguyên nhân gốc từ snapshot observability.
+1. Terraform provisions the VPC, EKS cluster, managed node group, ECR repositories, and IAM roles.
+2. GitHub Actions builds and pushes container images tagged with SemVer.
+3. The promotion workflow verifies that the target tag exists in ECR and updates the Kustomize overlay manifest.
+4. ArgoCD detects the Git commit and synchronizes workloads to Amazon EKS.
+5. Prometheus collects metrics while fault injection generates labeled incident runs.
+6. The ML pipeline predicts the root cause from observability snapshots.
 
-## Cấu trúc repository
+## Repository Structure
 
 ```text
 .
-├── .github/workflows/        CI và promotion workflow
-├── argocd/                   ArgoCD install và Application/App-of-Apps
+├── .github/workflows/        CI and promotion workflows
+├── argocd/                   ArgoCD installation and Application / App-of-Apps manifests
 ├── kubernetes/
-│   ├── base/                 Manifest Kustomize dùng chung cho microservices & redis-cart
-│   ├── overlays/             Cấu hình dev, staging, prod
-│   ├── postgres/             PostgreSQL legacy (không dùng cho Online Boutique)
-│   └── microservices/        Manifest legacy/triển khai thủ công
+│   ├── base/                 Shared Kustomize base manifests for microservices & redis-cart
+│   ├── overlays/             Environment overlays (dev, staging, prod)
+│   ├── postgres/             Legacy PostgreSQL manifests (unused by Online Boutique)
+│   └── microservices/        Legacy / manual deployment manifests
 ├── microservices/
-│   ├── services/             Mã nguồn 12 microservices (Online Boutique)
-│   └── docker-compose*.yml   Build và chạy local bằng Docker Compose
-├── terraform/                VPC, EKS, ECR, IAM và bootstrap state
-├── monitoring/               Prometheus, Grafana và Helm values
-├── ml/                       Dataset, notebook, feature engineering và training
-├── rca-api/                  Pydantic schema và tài liệu dự kiến cho API
+│   ├── services/             Source code for the 12 microservices (Online Boutique)
+│   └── docker-compose*.yml   Local build and execution with Docker Compose
+├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
+├── monitoring/               Prometheus, Grafana dashboards, and Helm values
+├── ml/                       Datasets, notebooks, feature engineering, and model training
+├── rca-api/                  Pydantic schemas and planned API documentation
 ├── scripts/
-│   ├── fault_injection/      Sinh lỗi trên workload
-│   └── data_collection/      Thu thập, làm sạch và tạo dataset
-└── docs/                     Evaluation và biên bản bàn giao
+│   ├── fault_injection/      Workload fault injection scripts
+│   └── data_collection/      Telemetry collection, cleaning, and dataset export
+└── docs/                     Evaluation results and handover specifications
 ```
 
-## Chuẩn bị môi trường
+## Prerequisites
 
-| Công cụ | Phiên bản khuyến nghị |
+| Tool | Recommended Version |
 |---|---|
 | AWS CLI | v2 |
 | Terraform | >= 1.10 |
-| kubectl | Tương thích Kubernetes/EKS |
+| kubectl | Compatible with Kubernetes / EKS |
 | Helm | >= 3.14 |
-| Docker | Phiên bản ổn định |
+| Docker | Stable |
 | Python | >= 3.11 |
-| Git | Phiên bản mới |
+| Git | Latest |
 
-Xác thực AWS CLI trước khi tạo hạ tầng:
+Authenticate AWS CLI before provisioning infrastructure:
 
 ```bash
 aws configure
 aws sts get-caller-identity
 ```
 
-Cài dependencies cho ML:
+Install Python dependencies for ML scripts:
 
 ```bash
 python -m venv .venv
@@ -128,9 +128,9 @@ source .venv/bin/activate
 pip install -r ml/requirements.txt
 ```
 
-## Triển khai cơ sở hạ tầng
+## Infrastructure Deployment
 
-Khởi tạo remote state trước:
+Initialize the Terraform remote state backend first:
 
 ```bash
 cd terraform/bootstrap
@@ -140,7 +140,7 @@ terraform apply
 cd ../..
 ```
 
-Cập nhật S3 bucket trong `terraform/backend.tf`, sau đó khởi tạo và áp dụng hạ tầng:
+Update the S3 bucket in `terraform/backend.tf`, then initialize and apply the core infrastructure:
 
 ```bash
 cd terraform
@@ -152,7 +152,7 @@ terraform plan
 terraform apply
 ```
 
-Cấu hình `kubectl` bằng output `kubeconfig_command` hoặc lệnh tương tự:
+Configure `kubectl` using the `kubeconfig_command` output or the following command:
 
 ```bash
 aws eks update-kubeconfig \
@@ -162,20 +162,20 @@ aws eks update-kubeconfig \
 kubectl get nodes
 ```
 
-Chi tiết cấu hình và chi phí AWS nằm trong [terraform/README.md](terraform/README.md).
+See [terraform/README.md](terraform/README.md) for infrastructure details and AWS cost considerations.
 
-## Triển khai ứng dụng
+## Application Deployment
 
-Triển khai namespace, `redis-cart` và toàn bộ microservices bằng Kustomize:
+Deploy the namespaces, `redis-cart`, and all microservices using Kustomize:
 
 ```bash
 kubectl apply -f kubernetes/base/namespaces.yaml
 kubectl apply -k kubernetes/overlays/dev
 ```
 
-> Lưu ý: `shopping-assistant-service` hiện được comment trong `kustomization.yaml` vì phụ thuộc GCP AlloyDB và Secret Manager (`ENABLE_ASSISTANT` mặc định tắt trên EKS).
+> Note: `shopping-assistant-service` is currently commented out in `kustomization.yaml` because it requires GCP AlloyDB and Secret Manager credentials (`ENABLE_ASSISTANT` is disabled by default on EKS).
 
-Kiểm tra tài nguyên:
+Verify the deployed resources:
 
 ```bash
 kubectl get pods,svc -n microservices
@@ -185,31 +185,31 @@ kubectl rollout status deployment/cart-service -n microservices
 kubectl rollout status deployment/redis-cart -n microservices
 ```
 
-## Pipeline CI/CD GitOps
+## GitOps CI/CD Pipeline
 
 ### CI
 
-Tạo release SemVer để build và push image lên ECR:
+Push a SemVer tag to build and push container images to Amazon ECR:
 
 ```bash
 git tag v1.0.8
 git push origin v1.0.8
 ```
 
-Workflow `ci.yml` build 12 microservice images (`ad-service`, `cart-service`, `checkout-service`, `currency-service`, `email-service`, `frontend`, `load-generator`, `payment-service`, `product-catalog-service`, `recommendation-service`, `shipping-service`, `shopping-assistant-service`) lên ECR, sau đó tạo GitHub Release.
+The `ci.yml` workflow builds all 12 microservice images (`ad-service`, `cart-service`, `checkout-service`, `currency-service`, `email-service`, `frontend`, `load-generator`, `payment-service`, `product-catalog-service`, `recommendation-service`, `shipping-service`, `shopping-assistant-service`) to ECR and creates a GitHub Release.
 
-### Promotion/CD
+### Promotion / CD
 
-Trên GitHub, chạy workflow **CD — Approve & Promote (Dispatch)**:
+In GitHub Actions, run **CD — Approve & Promote (Dispatch)**:
 
-- Chọn service hoặc `all`.
-- Chọn môi trường `dev`, `staging` hoặc `prod`.
-- Nhập release tag như `v1.0.8`.
-- Xác nhận checkbox promotion.
+- Select a specific service or `all`.
+- Choose the target environment: `dev`, `staging`, or `prod`.
+- Enter the release tag (e.g., `v1.0.8`).
+- Check the confirmation checkbox.
 
-Workflow `cd-approve.yml` kiểm tra tag trong ECR, cập nhật `kustomization.yaml`, commit manifest với `[skip ci]` và để ArgoCD đồng bộ.
+The `cd-approve.yml` workflow verifies that the tag exists in ECR, updates `kustomization.yaml`, commits with `[skip ci]`, and lets ArgoCD sync the changes.
 
-Cài ArgoCD:
+Install ArgoCD:
 
 ```bash
 kubectl create namespace argocd
@@ -219,11 +219,11 @@ kubectl apply -n argocd \
 kubectl apply -f argocd/apps/app-of-apps.yaml
 ```
 
-Chi tiết cách vận hành, self-healing và rollback nằm trong [argocd/README.md](argocd/README.md).
+See [argocd/README.md](argocd/README.md) for GitOps operations, self-healing, and rollback instructions.
 
-## Thu thập dữ liệu và huấn luyện ML
+## Data Collection & ML Training
 
-Chạy thử pipeline hoàn toàn offline bằng synthetic dataset:
+Run the ML pipeline completely offline using synthetic data:
 
 ```bash
 python scripts/data_collection/generate_synthetic_data.py \
@@ -237,14 +237,14 @@ python ml/src/train.py \
 python ml/src/predict.py --sample
 ```
 
-Trường hợp đã có cụm EKS và Prometheus:
+When running against an active EKS cluster and Prometheus:
 
 ```bash
 kubectl port-forward -n monitoring \
   svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
-Bơm một chuỗi incident:
+Inject an incident sequence:
 
 ```bash
 python scripts/fault_injection/run_collection_cycle.py \
@@ -252,7 +252,7 @@ python scripts/fault_injection/run_collection_cycle.py \
   --step-duration 180
 ```
 
-Thu thập và làm sạch metrics:
+Collect and clean metrics:
 
 ```bash
 python scripts/data_collection/collect_metrics.py \
@@ -270,17 +270,17 @@ python ml/src/train.py \
   --model all
 ```
 
-Mở MLflow UI:
+Launch the MLflow UI:
 
 ```bash
 mlflow ui --backend-store-uri ./mlruns --port 5000
 ```
 
-Kết quả đánh giá hiện được ghi trong [docs/evaluation_results.md](docs/evaluation_results.md), trong khi [docs/handover_b1_to_b2.md](docs/handover_b1_to_b2.md) mô tả contract giữa ML pipeline và RCA API.
+Benchmark results are documented in [docs/evaluation_results.md](docs/evaluation_results.md), and the ML-to-API contract is specified in [docs/handover_b1_to_b2.md](docs/handover_b1_to_b2.md).
 
-## Giám sát
+## Monitoring
 
-Cài kube-prometheus-stack:
+Install `kube-prometheus-stack`:
 
 ```bash
 helm repo add prometheus-community \
@@ -296,15 +296,15 @@ helm upgrade --install kube-prometheus-stack \
   --wait
 ```
 
-Truy cập Grafana:
+Access Grafana:
 
 ```bash
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 ```
 
-Cấu hình Prometheus và dashboard nằm trong [monitoring/](monitoring/).
+Prometheus Helm values and Grafana dashboards are located in [monitoring/](monitoring/).
 
-## Kiểm tra hệ thống
+## Verification
 
 Port-forward `frontend`:
 
@@ -312,16 +312,16 @@ Port-forward `frontend`:
 kubectl port-forward -n microservices svc/frontend 8080:8080
 ```
 
-Chạy smoke test:
+Run a quick smoke test:
 
 ```bash
 curl http://localhost:8080/_healthz
 curl -I http://localhost:8080/
 ```
 
-Sau đó mở trình duyệt tại `http://localhost:8080` để kiểm tra giao diện Online Boutique (và `load-generator` tự động sinh traffic nền).
+Then open `http://localhost:8080` in your browser to verify the Online Boutique storefront (`load-generator` automatically generates background traffic).
 
-Kiểm tra trạng thái monitoring và ArgoCD:
+Check monitoring and ArgoCD status:
 
 ```bash
 kubectl get pods -n monitoring
@@ -329,25 +329,25 @@ kubectl get applications -n argocd
 kubectl get pods,svc -n microservices
 ```
 
-## Trạng thái triển khai
+## Implementation Status
 
-| Thành phần | Trạng thái |
+| Component | Status |
 |---|---|
-| AWS VPC và EKS bằng Terraform | Đã có cấu hình |
-| ECR repositories | Đã có cấu hình |
-| Microservices (Online Boutique) và Redis | Đã có manifest và mã nguồn |
-| Kustomize base/overlays | Đã triển khai |
-| GitHub Actions CI/CD | Đã có workflow |
-| ArgoCD App-of-Apps | Đã có manifest |
-| Prometheus và Grafana | Đã có cấu hình |
-| Fault injection và data collection | Đã có script |
-| ML training và prediction | Đã có pipeline và tài liệu benchmark |
-| MLflow experiment tracking | Đã tích hợp trong training code |
-| RCA API FastAPI | Đang phát triển; hiện có Pydantic schemas |
+| AWS VPC & EKS via Terraform | Configured |
+| ECR repositories | Configured |
+| Microservices (Online Boutique) & Redis | Manifests and source code ready |
+| Kustomize base & overlays | Implemented |
+| GitHub Actions CI/CD | Workflows ready |
+| ArgoCD App-of-Apps | Manifests ready |
+| Prometheus & Grafana | Configured |
+| Fault injection & data collection | Scripts ready |
+| ML training & prediction | Pipeline and benchmarks ready |
+| MLflow experiment tracking | Integrated in training code |
+| FastAPI RCA API | In progress; Pydantic schemas available |
 
-Các README ở từng thư mục cần được xem là tài liệu vận hành; một số phần có thể mô tả hướng phát triển hoặc kế hoạch tiếp theo.
+Per-directory README files serve as operational guides; some sections may describe upcoming phases or planned extensions.
 
-## Dọn dẹp tài nguyên
+## Resource Cleanup
 
 ```bash
 kubectl delete -f argocd/apps/microservices-dev.yaml --ignore-not-found
@@ -357,4 +357,4 @@ cd terraform
 terraform destroy
 ```
 
-> ⚠️ EKS, EC2 node group và NAT Gateway có thể phát sinh chi phí liên tục. Khuyến nghị dọn dẹp tài nguyên sau khi hoàn thành demo và kiểm tra AWS Budget trước khi chạy Terraform.
+> ⚠️ EKS, EC2 node groups, and NAT Gateways incur ongoing AWS charges. Clean up resources after finishing your demo and monitor AWS Budgets before running Terraform.
