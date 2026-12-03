@@ -98,12 +98,28 @@ jobs:
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
+          
           SERVICES_TO_CHECK=()
+          
           if [ "${{ inputs.service }}" = "all" ]; then
-            SERVICES_TO_CHECK=("email-service", product-catalog-service, recommendation-service, shopping-assistant-service, shipping-service, checkout-service, payment-service, currency-service, cart-service, frontend,ad-service, load-generator) # rca-api
+            SERVICES_TO_CHECK=(
+              email-service
+              product-catalog-service
+              recommendation-service
+              shopping-assistant-service
+              shipping-service
+              checkout-service
+              payment-service
+              currency-service
+              cart-service
+              frontend
+              ad-service
+              load-generator
+            )
           else
             SERVICES_TO_CHECK=("${{ inputs.service }}")
           fi
+
 
           for SVC in "${SERVICES_TO_CHECK[@]}"; do
             echo "Checking ECR for ${SVC}:${IMAGE_TAG}..."
