@@ -13,7 +13,6 @@ on:
           - email-service
           - product-catalog-service
           - recommendation-service
-          - shopping-assistant-service
           - shipping-service
           - checkout-service
           - payment-service
@@ -106,7 +105,6 @@ jobs:
               email-service
               product-catalog-service
               recommendation-service
-              shopping-assistant-service
               shipping-service
               checkout-service
               payment-service
@@ -171,7 +169,7 @@ jobs:
           service = os.environ["TARGET_SERVICE"]
           manifest_path = f"kubernetes/overlays/{env}/kustomization.yaml"
 
-          services = [ "email-service", "product-catalog-service", "recommendation-service", "shopping-assistant-service", "shipping-service", "checkout-service", "payment-service", "currency-service", "cart-service", "frontend","ad-service", "load-generator"] if service == "all" else [service] # rca-api excluded
+          services = [ "email-service", "product-catalog-service", "recommendation-service", "shipping-service", "checkout-service", "payment-service", "currency-service", "cart-service", "frontend","ad-service", "load-generator"] if service == "all" else [service] # rca-api excluded
 
           with open(manifest_path, "r", encoding="utf-8") as f:
               content = f.read()
