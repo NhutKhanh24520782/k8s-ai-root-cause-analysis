@@ -43,9 +43,9 @@ jobs:
   # 2a. BUILD ONLY (Pull Request) — verify Dockerfiles without pushing to ECR
   # ─────────────────────────────────────────────────────────────────────────────
   build-pr:
-    name: "Build check: ${{ matrix.service }}"
+    name: Build check (Docker Compose)
     needs: validate
-    if: github.event_name == '  '
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,18 +64,18 @@ jobs:
 
       - name: Validate Docker Compose
         run: |
-          docker compose -f docker-compose.build.yml config --quiet
+          docker compose -f docker-compose.yml config --quiet
 
       - name: Build all microservices
         run: |
-          docker compose -f docker-compose.build.yml build --parallel
+          docker compose -f docker-compose.yml build --parallel
 
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 2b. BUILD & PUSH (Tag Release) — Publish semver tag to ECR
   # ─────────────────────────────────────────────────────────────────────────────
   build-and-push:
-    name: "Build & push: ${{ matrix.service }}"
+    name: Build & push to ECR
     needs: validate
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -111,28 +111,20 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Generate image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}
-          tags: |
-            type=semver,pattern=v{{version}}
-
       - name: Validate Docker Compose
         env:
           IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
         run: |
-          docker compose -f docker-compose.build.yml config --quiet
+          docker compose -f docker-compose.yml config --quiet
 
       - name: Build and push to ECR
         env:
           IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
         run: |
-          docker compose -f docker-compose.build.yml build --parallel --push
-      
+          docker compose -f docker-compose.yml build --parallel --push
+
       - name: Job summary
         run: |
           TAG="${{ steps.extract-tag.outputs.tag }}"
@@ -147,18 +139,18 @@ jobs:
 
           | Service | Image |
           |---|---|
-          | emailservice | \`${REGISTRY}/emailservice:${TAG}\` |
-          | productcatalogservice | \`${REGISTRY}/productcatalogservice:${TAG}\` |
-          | recommendationservice | \`${REGISTRY}/recommendationservice:${TAG}\` |
-          | shoppingassistantservice | \`${REGISTRY}/shoppingassistantservice:${TAG}\` |
-          | shippingservice | \`${REGISTRY}/shippingservice:${TAG}\` |
-          | checkoutservice | \`${REGISTRY}/checkoutservice:${TAG}\` |
-          | paymentservice | \`${REGISTRY}/paymentservice:${TAG}\` |
-          | currencyservice | \`${REGISTRY}/currencyservice:${TAG}\` |
-          | cartservice | \`${REGISTRY}/cartservice:${TAG}\` |
+          | email-service | \`${REGISTRY}/email-service:${TAG}\` |
+          | product-catalog-service | \`${REGISTRY}/product-catalog-service:${TAG}\` |
+          | recommendation-service | \`${REGISTRY}/recommendation-service:${TAG}\` |
+          | shopping-assistant-service | \`${REGISTRY}/shopping-assistant-service:${TAG}\` |
+          | shipping-service | \`${REGISTRY}/shipping-service:${TAG}\` |
+          | checkout-service | \`${REGISTRY}/checkout-service:${TAG}\` |
+          | payment-service | \`${REGISTRY}/payment-service:${TAG}\` |
+          | currency-service | \`${REGISTRY}/currency-service:${TAG}\` |
+          | cart-service | \`${REGISTRY}/cart-service:${TAG}\` |
           | frontend | \`${REGISTRY}/frontend:${TAG}\` |
-          | adservice | \`${REGISTRY}/adservice:${TAG}\` |
-          | loadgenerator | \`${REGISTRY}/loadgenerator:${TAG}\` |
+          | ad-service | \`${REGISTRY}/ad-service:${TAG}\` |
+          | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
 
           EOF
 
@@ -202,9 +194,18 @@ jobs:
 
             | Service | Image URI |
             |---------|-----------|
-            | api-gateway | `${{ steps.login-ecr.outputs.registry }}/api-gateway:${{ steps.tag.outputs.value }}` |
-            | order-service | `${{ steps.login-ecr.outputs.registry }}/order-service:${{ steps.tag.outputs.value }}` |
+            | ad-service | `${{ steps.login-ecr.outputs.registry }}/ad-service:${{ steps.tag.outputs.value }}` |
+            | cart-service | `${{ steps.login-ecr.outputs.registry }}/cart-service:${{ steps.tag.outputs.value }}` |
+            | checkout-service | `${{ steps.login-ecr.outputs.registry }}/checkout-service:${{ steps.tag.outputs.value }}` |
+            | currency-service | `${{ steps.login-ecr.outputs.registry }}/currency-service:${{ steps.tag.outputs.value }}` |
+            | email-service | `${{ steps.login-ecr.outputs.registry }}/email-service:${{ steps.tag.outputs.value }}` |
+            | frontend | `${{ steps.login-ecr.outputs.registry }}/frontend:${{ steps.tag.outputs.value }}` |
+            | load-generator | `${{ steps.login-ecr.outputs.registry }}/load-generator:${{ steps.tag.outputs.value }}` |
             | payment-service | `${{ steps.login-ecr.outputs.registry }}/payment-service:${{ steps.tag.outputs.value }}` |
+            | product-catalog-service | `${{ steps.login-ecr.outputs.registry }}/product-catalog-service:${{ steps.tag.outputs.value }}` |
+            | recommendation-service | `${{ steps.login-ecr.outputs.registry }}/recommendation-service:${{ steps.tag.outputs.value }}` |
+            | shipping-service | `${{ steps.login-ecr.outputs.registry }}/shipping-service:${{ steps.tag.outputs.value }}` |
+            | shopping-assistant-service | `${{ steps.login-ecr.outputs.registry }}/shopping-assistant-service:${{ steps.tag.outputs.value }}` |
             # | rca-api | `${{ steps.login-ecr.outputs.registry }}/rca-api:${{ steps.tag.outputs.value }}` |
 
             ---

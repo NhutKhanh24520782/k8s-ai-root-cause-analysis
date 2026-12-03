@@ -24,9 +24,9 @@
   "panels": [
     {
       "id": 1,
-      "title": "Microservice Availability",
+      "title": "Microservices Ready Replicas",
       "type": "stat",
-      "description": "1 means Prometheus can scrape the target; 0 means the target is down.",
+      "description": "Ready replica count for each Deployment in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -68,8 +68,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{namespace=\"microservices\"}",
-          "legendFormat": "{{service}}",
+          "expr": "sum by (deployment) (kube_deployment_status_replicas_ready{namespace=\"microservices\"})",
+          "legendFormat": "{{deployment}}",
           "range": true
         }
       ],
@@ -89,9 +89,9 @@
     },
     {
       "id": 2,
-      "title": "HTTP Requests / Second",
+      "title": "Container CPU Usage (cores)",
       "type": "timeseries",
-      "description": "Requires http_requests_total to be exported and labeled consistently.",
+      "description": "CPU usage rate per pod in the microservices namespace via cAdvisor.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -104,7 +104,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
           },
@@ -120,8 +120,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service) (rate(http_requests_total{namespace=\"microservices\"}[5m]))",
-          "legendFormat": "{{service}}",
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"microservices\",container!=\"\",container!=\"POD\"}[5m]))",
+          "legendFormat": "{{pod}}",
           "range": true
         }
       ],
@@ -138,9 +138,9 @@
     },
     {
       "id": 3,
-      "title": "HTTP 5xx Error Rate",
+      "title": "Container Memory Working Set",
       "type": "timeseries",
-      "description": "Adjust the status label matcher if your application uses status_code or another label.",
+      "description": "Memory working set bytes per pod in the microservices namespace via cAdvisor.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -153,7 +153,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "bytes",
           "color": {
             "mode": "palette-classic"
           },
@@ -169,8 +169,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_requests_total{namespace=\"microservices\",status=~\"5..\"}[5m]))",
-          "legendFormat": "{{service}}",
+          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"microservices\",container!=\"\",container!=\"POD\"})",
+          "legendFormat": "{{pod}}",
           "range": true
         }
       ],
@@ -187,9 +187,9 @@
     },
     {
       "id": 4,
-      "title": "HTTP Request Latency — p95",
+      "title": "Pod Network Traffic (RX / TX)",
       "type": "timeseries",
-      "description": "Requires http_request_duration_seconds to be a histogram exposing _bucket series.",
+      "description": "Network receive and transmit throughput per pod in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -202,7 +202,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "Bps",
           "color": {
             "mode": "palette-classic"
           },
@@ -218,8 +218,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"microservices\"}[5m])))",
-          "legendFormat": "{{service}}",
+          "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"microservices\"}[5m]))",
+          "legendFormat": "rx {{pod}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"microservices\"}[5m]))",
+          "legendFormat": "tx {{pod}}",
           "range": true
         }
       ],
@@ -236,9 +242,9 @@
     },
     {
       "id": 5,
-      "title": "Requests In Flight",
+      "title": "Container Restarts (15m)",
       "type": "timeseries",
-      "description": "Available when the gateway exports http_requests_in_flight.",
+      "description": "Container restart count increase over 15m via kube-state-metrics.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -267,8 +273,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(http_requests_in_flight{namespace=\"microservices\"})",
-          "legendFormat": "{{service}}",
+          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"microservices\"}[15m]))",
+          "legendFormat": "{{pod}}",
           "range": true
         }
       ],
@@ -285,9 +291,9 @@
     },
     {
       "id": 6,
-      "title": "Scrape Target Status",
+      "title": "Deployment Available Replicas",
       "type": "table",
-      "description": "Shows the scrape status for each discovered target.",
+      "description": "Current available replicas per Deployment in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -316,8 +322,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{namespace=\"microservices\"}",
-          "legendFormat": "{{service}}",
+          "expr": "kube_deployment_status_replicas_available{namespace=\"microservices\"}",
+          "legendFormat": "{{deployment}}",
           "range": true,
           "format": "table",
           "instant": true
@@ -365,6 +371,6 @@
   "timezone": "browser",
   "title": "Microservices Overview",
   "uid": "microservices-overview",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }

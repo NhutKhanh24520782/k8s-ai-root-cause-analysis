@@ -32,52 +32,10 @@ prometheus:
       limits:
         cpu: "1"
         memory: 1Gi
-  # Tạo ServiceMonitor cho các microservices
-  additionalServiceMonitors:
-  - name: api-gateway
-    additionalLabels:
-      release: kube-prometheus-stack
-    selector:
-      matchLabels:
-        app: api-gateway
-    namespaceSelector:
-      matchNames:
-        - microservices
-    endpoints:
-      - port: http
-        path: /metrics
-        interval: 15s
-        scrapeTimeout: 10s
-
-  - name: order-service
-    additionalLabels:
-      release: kube-prometheus-stack
-    selector:
-      matchLabels:
-        app: order-service
-    namespaceSelector:
-      matchNames:
-        - microservices
-    endpoints:
-      - port: http
-        path: /metrics
-        interval: 15s
-        scrapeTimeout: 10s
-
-  - name: payment-service
-    additionalLabels:
-      release: kube-prometheus-stack
-    selector:
-      matchLabels:
-        app: payment-service
-    namespaceSelector:
-      matchNames:
-        - microservices
-    endpoints:
-      - port: http
-        path: /metrics
-        interval: 15s
-        scrapeTimeout: 10s
+  # Các microservices hiện tại (Online Boutique) giao tiếp chủ yếu qua gRPC và chưa expose endpoint /metrics.
+  # Metrics pod/container/node (CPU, RAM, network, restarts, replicas) được thu thập qua kubelet/cAdvisor,
+  # kube-state-metrics và node-exporter. Bổ sung ServiceMonitor tại đây nếu tích hợp OTel Collector hoặc /metrics.
+  additionalServiceMonitors: []
 
 # Alertmanager
 alertmanager:
