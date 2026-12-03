@@ -7,6 +7,7 @@ kind: Kustomization
 
 resources:
   - ../../base
+namespace: microservices-dev
 
 images:
   - name: ad-service

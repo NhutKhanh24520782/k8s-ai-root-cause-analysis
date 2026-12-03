@@ -16,7 +16,7 @@ spec:
     path: kubernetes/overlays/prod
   destination:
     server: https://kubernetes.default.svc
-    namespace: ""
+    namespace: "microservices-prod"
   syncPolicy:
     # Prod environment: Manual sync required (No automated sync)
     automated: {}

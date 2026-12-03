@@ -4,7 +4,7 @@ kind: Kustomization
 # ── Overlay: staging ──────────────────────────────────────────────────────────
 resources:
   - ../../base
-
+namespace: microservices-staging
 images:
   - name: ad-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/ad-service
