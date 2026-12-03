@@ -19,7 +19,7 @@ on:
           - payment-service
           - currency-service
           - cart-service
-          - frontend"
+          - frontend
           - ad-service
           - load-generator
           # - rca-api
