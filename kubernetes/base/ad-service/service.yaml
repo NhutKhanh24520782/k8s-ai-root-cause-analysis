@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ad-service
+  namespace: microservices
+  labels:
+    app: ad-service
+    app.kubernetes.io/name: ad-service
+    app.kubernetes.io/part-of: ai-rca
+spec:
+  selector:
+    app: ad-service
+  ports:
+    - name: grpc
+      port: 9555
+      targetPort: grpc
+      protocol: TCP
+  type: ClusterIP

@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ad-service
+  namespace: microservices
+  labels:
+    app: ad-service
+    app.kubernetes.io/name: ad-service
+    app.kubernetes.io/part-of: ai-rca
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ad-service
+  template:
+    metadata:
+      labels:
+        app: ad-service
+        app.kubernetes.io/name: ad-service
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: server
+          image: ad-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: grpc
+              containerPort: 9555
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "9555"
+            - name: DISABLE_STATS
+              value: "1"
+            - name: DISABLE_TRACING
+              value: "1"
+          readinessProbe:
+            grpc:
+              port: 9555
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            grpc:
+              port: 9555
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi

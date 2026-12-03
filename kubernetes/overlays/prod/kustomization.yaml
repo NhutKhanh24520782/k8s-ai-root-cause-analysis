@@ -6,15 +6,39 @@ resources:
   - ../../base
 
 images:
-  - name: api-gateway
-    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/api-gateway
+  - name: ad-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/ad-service
     newTag: v1.0.13
-  - name: order-service
-    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/order-service
+  - name: cart-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/cart-service
+    newTag: v1.0.13
+  - name: checkout-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/checkout-service
+    newTag: v1.0.13
+  - name: currency-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/currency-service
+    newTag: v1.0.13
+  - name: email-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/email-service
+    newTag: v1.0.13
+  - name: frontend
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/frontend
+    newTag: v1.0.13
+  - name: load-generator
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/load-generator
     newTag: v1.0.13
   - name: payment-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/payment-service
     newTag: v1.0.13
+  - name: product-catalog-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/product-catalog-service
+    newTag: v1.0.13
+  - name: recommendation-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/recommendation-service
+    newTag: v1.0.13
+  # - name: shopping-assistant-service
+  #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/shopping-assistant-service
+  #   newTag: v1.0.13
   # - name: rca-api
   #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
   #   newTag: latest
@@ -27,4 +51,10 @@ patches:
     target:
       kind: Deployment
       labelSelector: "app.kubernetes.io/part-of=ai-rca"
-
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: redis-cart
