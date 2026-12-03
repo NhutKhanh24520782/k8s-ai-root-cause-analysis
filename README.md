@@ -19,8 +19,8 @@ Hệ thống mẫu AIOps sử dụng telemetry của Kubernetes để phát hi�
 
 ## Tính năng chính
 
-- Microservices minh họa gồm API Gateway, Order Service và Payment Service.
-- PostgreSQL riêng cho Order và Payment service.
+- Microservices minh họa dựa trên Online Boutique (`frontend`, `checkout-service`, `product-catalog-service`, `cart-service`, `payment-service`, `currency-service`, `shipping-service`, `email-service`, `recommendation-service`, `ad-service`, `load-generator`, cùng manifest dự phòng cho `shopping-assistant-service`).
+- `redis-cart` lưu trạng thái giỏ hàng cho `cart-service` (thay thế PostgreSQL legacy).
 - Quan sát bằng Prometheus và Grafana.
 - Bơm lỗi có kiểm soát: CPU stress, memory leak, database slowness, payment failure và network latency.
 - Thu thập telemetry và tạo dataset có `run_id` để tránh rò rỉ dữ liệu thời gian.
@@ -43,11 +43,22 @@ flowchart LR
 
     subgraph AWS["AWS / Amazon EKS"]
         ARGO --> MS[Microservices]
-        MS --> GW[API Gateway]
-        GW --> ORDER[Order Service]
-        GW --> PAYMENT[Payment Service]
-        ORDER --> DB1[(Order PostgreSQL)]
-        PAYMENT --> DB2[(Payment PostgreSQL)]
+        MS --> LOAD[Load Generator]
+        LOAD --> FE[Frontend :8080]
+        FE --> CATALOG[Product Catalog]
+        FE --> CART[Cart Service]
+        FE --> REC[Recommendation]
+        FE --> AD[Ad Service]
+        FE --> CURR[Currency]
+        FE --> SHIP[Shipping]
+        FE --> CHECKOUT[Checkout Service]
+        CART --> REDIS[(redis-cart)]
+        CHECKOUT --> PAYMENT[Payment Service]
+        CHECKOUT --> EMAIL[Email Service]
+        CHECKOUT --> CURR
+        CHECKOUT --> SHIP
+        CHECKOUT --> CART
+        CHECKOUT --> CATALOG
         MS --> PROM[Prometheus]
         PROM --> GRAFANA[Grafana]
         PROM --> COLLECT[Metric Collector]
@@ -73,13 +84,13 @@ Luồng vận hành chính:
 ├── .github/workflows/        CI và promotion workflow
 ├── argocd/                   ArgoCD install và Application/App-of-Apps
 ├── kubernetes/
-│   ├── base/                 Manifest dùng chung
+│   ├── base/                 Manifest Kustomize dùng chung cho microservices & redis-cart
 │   ├── overlays/             Cấu hình dev, staging, prod
-│   ├── postgres/             PostgreSQL cho Order và Payment
+│   ├── postgres/             PostgreSQL legacy (không dùng cho Online Boutique)
 │   └── microservices/        Manifest legacy/triển khai thủ công
 ├── microservices/
-│   ├── services/             Mã nguồn 3 service chính
-│   └── docker-compose*.yml   Chạy local bằng Docker Compose
+│   ├── services/             Mã nguồn 12 microservices (Online Boutique)
+│   └── docker-compose*.yml   Build và chạy local bằng Docker Compose
 ├── terraform/                VPC, EKS, ECR, IAM và bootstrap state
 ├── monitoring/               Prometheus, Grafana và Helm values
 ├── ml/                       Dataset, notebook, feature engineering và training
@@ -155,47 +166,23 @@ Chi tiết cấu hình và chi phí AWS nằm trong [terraform/README.md](terraf
 
 ## Triển khai ứng dụng
 
-Tạo namespace:
+Triển khai namespace, `redis-cart` và toàn bộ microservices bằng Kustomize:
 
 ```bash
 kubectl apply -f kubernetes/base/namespaces.yaml
-```
-
-Tạo Secret cho database. Không commit mật khẩu thật vào Git:
-
-```bash
-kubectl create secret generic order-db-secret \
-  --namespace microservices \
-  --from-literal=POSTGRES_HOST=order-db \
-  --from-literal=POSTGRES_PORT=5432 \
-  --from-literal=POSTGRES_DB=orders_db \
-  --from-literal=POSTGRES_USER=order_user \
-  --from-literal=POSTGRES_PASSWORD='<order-password>'
-
-kubectl create secret generic payment-db-secret \
-  --namespace microservices \
-  --from-literal=POSTGRES_HOST=payment-db \
-  --from-literal=POSTGRES_PORT=5432 \
-  --from-literal=POSTGRES_DB=payment_db \
-  --from-literal=POSTGRES_USER=payment_user \
-  --from-literal=POSTGRES_PASSWORD='<payment-password>'
-```
-
-Triển khai PostgreSQL và workload bằng Kustomize:
-
-```bash
-kubectl apply -f kubernetes/postgres/order_db/
-kubectl apply -f kubernetes/postgres/payment_db/
 kubectl apply -k kubernetes/overlays/dev
 ```
+
+> Lưu ý: `shopping-assistant-service` hiện được comment trong `kustomization.yaml` vì phụ thuộc GCP AlloyDB và Secret Manager (`ENABLE_ASSISTANT` mặc định tắt trên EKS).
 
 Kiểm tra tài nguyên:
 
 ```bash
-kubectl get pods,pvc,svc -n microservices
-kubectl rollout status deployment/api-gateway -n microservices
-kubectl rollout status deployment/order-service -n microservices
-kubectl rollout status deployment/payment-service -n microservices
+kubectl get pods,svc -n microservices
+kubectl rollout status deployment/frontend -n microservices
+kubectl rollout status deployment/checkout-service -n microservices
+kubectl rollout status deployment/cart-service -n microservices
+kubectl rollout status deployment/redis-cart -n microservices
 ```
 
 ## Pipeline CI/CD GitOps
@@ -209,7 +196,7 @@ git tag v1.0.8
 git push origin v1.0.8
 ```
 
-Workflow `ci.yml` build `api-gateway`, `order-service` và `payment-service`, sau đó tạo GitHub Release.
+Workflow `ci.yml` build 12 microservice images (`ad-service`, `cart-service`, `checkout-service`, `currency-service`, `email-service`, `frontend`, `load-generator`, `payment-service`, `product-catalog-service`, `recommendation-service`, `shipping-service`, `shopping-assistant-service`) lên ECR, sau đó tạo GitHub Release.
 
 ### Promotion/CD
 
@@ -319,30 +306,27 @@ Cấu hình Prometheus và dashboard nằm trong [monitoring/](monitoring/).
 
 ## Kiểm tra hệ thống
 
-Port-forward API Gateway:
+Port-forward `frontend`:
 
 ```bash
-kubectl port-forward -n microservices svc/api-gateway 8000:8000
+kubectl port-forward -n microservices svc/frontend 8080:8080
 ```
 
 Chạy smoke test:
 
 ```bash
-curl http://localhost:8000/health
-
-curl -X POST http://localhost:8000/orders \
-  -H "Content-Type: application/json" \
-  -d '{"item_name":"Laptop Gaming","quantity":1}'
-
-curl http://localhost:8000/orders
+curl http://localhost:8080/_healthz
+curl -I http://localhost:8080/
 ```
+
+Sau đó mở trình duyệt tại `http://localhost:8080` để kiểm tra giao diện Online Boutique (và `load-generator` tự động sinh traffic nền).
 
 Kiểm tra trạng thái monitoring và ArgoCD:
 
 ```bash
 kubectl get pods -n monitoring
 kubectl get applications -n argocd
-kubectl get pods,pvc -n microservices
+kubectl get pods,svc -n microservices
 ```
 
 ## Trạng thái triển khai
@@ -351,7 +335,7 @@ kubectl get pods,pvc -n microservices
 |---|---|
 | AWS VPC và EKS bằng Terraform | Đã có cấu hình |
 | ECR repositories | Đã có cấu hình |
-| Microservices và PostgreSQL | Đã có manifest và mã nguồn |
+| Microservices (Online Boutique) và Redis | Đã có manifest và mã nguồn |
 | Kustomize base/overlays | Đã triển khai |
 | GitHub Actions CI/CD | Đã có workflow |
 | ArgoCD App-of-Apps | Đã có manifest |
