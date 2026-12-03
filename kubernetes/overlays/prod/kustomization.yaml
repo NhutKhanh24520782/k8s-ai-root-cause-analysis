@@ -4,7 +4,7 @@ kind: Kustomization
 # ── Overlay: prod ─────────────────────────────────────────────────────────────
 resources:
   - ../../base
-
+namespace: microservices-prod
 images:
   - name: ad-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/ad-service

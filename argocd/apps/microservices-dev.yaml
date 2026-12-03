@@ -16,7 +16,7 @@ spec:
     path: kubernetes/overlays/dev
   destination:
     server: https://kubernetes.default.svc
-    namespace: ""
+    namespace: "microservices-dev"
   syncPolicy:
     automated:
       prune: true
