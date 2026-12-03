@@ -25,9 +25,8 @@ resources:
   - recommendation-service/service.yaml
   - redis-cart/deployment.yaml
   - redis-cart/service.yaml
-  # Requires GCP AlloyDB, Secret Manager & Gemini credentials (unused when ENABLE_ASSISTANT is false)
-  # - shopping-assistant-service/deployment.yaml
-  # - shopping-assistant-service/service.yaml
+  - shopping-assistant-service/deployment.yaml
+  - shopping-assistant-service/service.yaml
   # - rca-api/deployment.yaml
   # - rca-api/service.yaml
 
