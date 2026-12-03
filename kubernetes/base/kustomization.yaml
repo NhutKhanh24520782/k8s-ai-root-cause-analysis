@@ -27,8 +27,7 @@ resources:
   - redis-cart/service.yaml
   - shipping-service/deployment.yaml
   - shipping-service/service.yaml
-  - shopping-assistant-service/deployment.yaml
-  - shopping-assistant-service/service.yaml
+
   # - rca-api/deployment.yaml
   # - rca-api/service.yaml
 
