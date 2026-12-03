@@ -94,7 +94,7 @@ Main operational flow:
 ├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
 ├── monitoring/               Prometheus, Grafana dashboards, and Helm values
 ├── ml/                       Datasets, notebooks, feature engineering, and model training
-├── rca-api/                  Pydantic schemas and planned API documentation
+├── rca-api/                  Pydantic schemas, predictor contract, and planned FastAPI service
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
@@ -166,24 +166,88 @@ See [terraform/README.md](terraform/README.md) for infrastructure details and AW
 
 ## Application Deployment
 
-Deploy the namespaces, `redis-cart`, and all microservices using Kustomize:
+The repository supports deployment to three independent namespaces:
+
+| Environment | Namespace | Argo CD sync policy |
+|---|---|---|
+| Development | `microservices-dev` | Automatic sync and self-healing |
+| Staging | `microservices-staging` | Automatic sync and self-healing |
+| Production | `microservices-prod` | Manual sync; no automated sync policy |
+
+The shopping assistant is not included in the EKS overlays. It requires external GCP/AlloyDB configuration and is therefore disabled in the Kubernetes base.
+
+### Option A — Deploy directly with Kustomize
+
+Create each namespace and apply the corresponding overlay:
 
 ```bash
-kubectl apply -f kubernetes/base/namespaces.yaml
+for namespace in microservices-dev microservices-staging microservices-prod; do
+  kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
+done
+
 kubectl apply -k kubernetes/overlays/dev
+kubectl apply -k kubernetes/overlays/staging
+kubectl apply -k kubernetes/overlays/prod
 ```
 
-> Note: `shopping-assistant-service` is currently commented out in `kustomization.yaml` because it requires GCP AlloyDB and Secret Manager credentials (`ENABLE_ASSISTANT` is disabled by default on EKS).
+Direct Kustomize deployment does not provide the Argo CD sync or self-healing behavior. It is useful for testing or a one-time deployment.
 
-Verify the deployed resources:
+Verify each environment:
 
 ```bash
-kubectl get pods,svc -n microservices
-kubectl rollout status deployment/frontend -n microservices
-kubectl rollout status deployment/checkout-service -n microservices
-kubectl rollout status deployment/cart-service -n microservices
-kubectl rollout status deployment/redis-cart -n microservices
+kubectl get pods,svc -n microservices-dev
+kubectl get pods,svc -n microservices-staging
+kubectl get pods,svc -n microservices-prod
+
+kubectl rollout status deployment/frontend -n microservices-dev
+kubectl rollout status deployment/checkout-service -n microservices-staging
+kubectl rollout status deployment/payment-service -n microservices-prod
+kubectl rollout status deployment/redis-cart -n microservices-dev
 ```
+
+### Option B — Deploy all environments with Argo CD
+
+After installing Argo CD, deploy the App-of-Apps root:
+
+```bash
+kubectl apply -f argocd/apps/app-of-apps.yaml
+
+kubectl get applications -n argocd
+```
+
+The root application reads `argocd/apps/` and creates:
+
+- `microservices-dev` → `kubernetes/overlays/dev` → `microservices-dev`
+- `microservices-staging` → `kubernetes/overlays/staging` → `microservices-staging`
+- `microservices-prod` → `kubernetes/overlays/prod` → `microservices-prod`
+
+Argo CD creates the destination namespaces through `CreateNamespace=true`. No separate namespace YAML is required.
+
+Check and sync the applications:
+
+```bash
+argocd app get microservices-dev
+argocd app get microservices-staging
+argocd app get microservices-prod
+
+# DEV and STAGING normally sync automatically.
+argocd app sync microservices-dev
+argocd app sync microservices-staging
+
+# PROD intentionally requires an explicit sync.
+argocd app sync microservices-prod
+```
+
+### Recommended promotion sequence
+
+1. Push a `v*.*.*` Git tag to trigger the CI workflow.
+2. Promote the verified tag to `dev` using **CD — Approve & Promote (Dispatch)**.
+3. Verify dev workloads, health checks, logs, and monitoring metrics.
+4. Promote the same tag to `staging` and run the smoke test against `microservices-staging`.
+5. Configure the `prod` GitHub Environment with required reviewers.
+6. Promote to `prod`, review the Git manifest change, then run `argocd app sync microservices-prod` manually.
+
+> Use the same immutable image tag across environments. Environment differences are represented by the Kustomize overlays, not by rebuilding separate application images.
 
 ## GitOps CI/CD Pipeline
 
@@ -196,7 +260,7 @@ git tag v1.0.8
 git push origin v1.0.8
 ```
 
-The `ci.yml` workflow builds all 12 microservice images (`ad-service`, `cart-service`, `checkout-service`, `currency-service`, `email-service`, `frontend`, `load-generator`, `payment-service`, `product-catalog-service`, `recommendation-service`, `shipping-service`, `shopping-assistant-service`) to ECR and creates a GitHub Release.
+The `ci.yml` workflow validates Python sources, builds the Docker Compose stack, pushes SemVer-tagged images to ECR, and creates a GitHub Release. The compose stack defines 12 image names, including `shopping-assistant-service`; the EKS base currently does not enable that service.
 
 ### Promotion / CD
 
@@ -227,7 +291,8 @@ Run the ML pipeline completely offline using synthetic data:
 
 ```bash
 python scripts/data_collection/generate_synthetic_data.py \
-  --samples 900 \
+  --runs-per-class 6 \
+  --samples-per-run 25 \
   --output ml/data/dataset_cleaned.csv
 
 python ml/src/train.py \
@@ -244,26 +309,29 @@ kubectl port-forward -n monitoring \
   svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
-Inject an incident sequence:
+Run an individual fault-injection script, for example:
 
 ```bash
-python scripts/fault_injection/run_collection_cycle.py \
-  --cycles 2 \
-  --step-duration 180
+python scripts/fault_injection/inject_payment_failure.py
+python scripts/fault_injection/inject_payment_failure.py --restore
 ```
+
+> **Live collection limitation:** `run_collection_cycle.py` currently has an empty `FAULT_SCRIPTS` map, so its automatic injection/restoration steps do not dispatch the individual scripts yet. Run the individual scripts and metrics collector manually until that mapping is implemented.
 
 Collect and clean metrics:
 
 ```bash
 python scripts/data_collection/collect_metrics.py \
-  --prom-url http://localhost:9090 \
-  --output ml/data/dataset_raw.csv \
-  --window 60m \
-  --step 15s
+  --prometheus http://localhost:9090 \
+  --fault normal \
+  --run-id run_normal_001 \
+  --duration 300 \
+  --interval 5 \
+  --output ml/data/dataset_raw.csv
 
 python scripts/data_collection/export_dataset.py \
   --input ml/data/dataset_raw.csv \
-  --output ml/data/dataset_cleaned.csv
+  --output-dir ml/data
 
 python ml/src/train.py \
   --data ml/data/dataset_cleaned.csv \
@@ -276,7 +344,7 @@ Launch the MLflow UI:
 mlflow ui --backend-store-uri ./mlruns --port 5000
 ```
 
-Benchmark results are documented in [docs/evaluation_results.md](docs/evaluation_results.md), and the ML-to-API contract is specified in [docs/handover_b1_to_b2.md](docs/handover_b1_to_b2.md).
+The benchmark report is in [docs/evaluation_results.md](docs/evaluation_results.md), and the ML-to-API contract is specified in [docs/handover_b1_to_b2.md](docs/handover_b1_to_b2.md). The `ml/models/` and cleaned CSV artifacts are generated outputs and are not committed by design.
 
 ## Monitoring
 
@@ -309,7 +377,7 @@ Prometheus Helm values and Grafana dashboards are located in [monitoring/](monit
 Port-forward `frontend`:
 
 ```bash
-kubectl port-forward -n microservices svc/frontend 8080:8080
+kubectl port-forward -n microservices-dev svc/frontend 8080:8080
 ```
 
 Run a quick smoke test:
@@ -326,7 +394,11 @@ Check monitoring and ArgoCD status:
 ```bash
 kubectl get pods -n monitoring
 kubectl get applications -n argocd
-kubectl get pods,svc -n microservices
+kubectl get pods,svc -n microservices-dev
+
+# For another environment:
+# kubectl get pods,svc -n microservices-staging
+# kubectl get pods,svc -n microservices-prod
 ```
 
 ## Implementation Status
@@ -340,18 +412,41 @@ kubectl get pods,svc -n microservices
 | GitHub Actions CI/CD | Workflows ready |
 | ArgoCD App-of-Apps | Manifests ready |
 | Prometheus & Grafana | Configured |
-| Fault injection & data collection | Scripts ready |
-| ML training & prediction | Pipeline and benchmarks ready |
+| Fault injection & data collection | Individual scripts ready; automated live-cycle routing incomplete |
+| ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
-| FastAPI RCA API | In progress; Pydantic schemas available |
+| Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
+| FastAPI RCA API | Not implemented; schemas and Kubernetes manifests exist |
+| Slack alert integration | Not implemented |
+| Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
+| Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
 
-Per-directory README files serve as operational guides; some sections may describe upcoming phases or planned extensions.
+### Recent Updates
+
+- Prometheus collection now includes service-aware label matching and safe fallbacks to cAdvisor container metrics.
+- Traffic generation can run continuously in the background during fault collection cycles.
+- Fault simulation flags and Prometheus observability have been added or strengthened for payment failure, memory growth, database delay, CPU stress, and network latency.
+- The ML dataset uses 900 rows across 36 `run_id` groups, with 6 runs per standardized fault label.
+- Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
+- Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
+- GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
+- The RCA API directory contains Pydantic schemas and the ML predictor wrapper, plus optional Kubernetes manifests, but no FastAPI application, Dockerfile, requirements file, or deployed API implementation exists.
+- The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
+- The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
+
+Per-directory READMEs provide component-specific guidance. Status statements in this root README reflect the files currently present in the repository; generated datasets and ML artifacts are excluded by `.gitignore`.
 
 ## Resource Cleanup
 
 ```bash
+# Remove Argo CD Applications first; the App-of-Apps also manages the child Applications.
+kubectl delete -f argocd/apps/app-of-apps.yaml --ignore-not-found
 kubectl delete -f argocd/apps/microservices-dev.yaml --ignore-not-found
-kubectl delete namespace microservices monitoring ml-stack argocd --ignore-not-found
+kubectl delete -f argocd/apps/microservices-staging.yaml --ignore-not-found
+kubectl delete -f argocd/apps/microservices-prod.yaml --ignore-not-found
+
+# Remove workloads and supporting namespaces.
+kubectl delete namespace microservices-dev microservices-staging microservices-prod monitoring ml-stack argocd --ignore-not-found
 
 cd terraform
 terraform destroy
