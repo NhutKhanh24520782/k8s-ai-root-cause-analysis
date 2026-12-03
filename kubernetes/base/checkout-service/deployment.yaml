@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-service
+  namespace: microservices
+  labels:
+    app: checkout-service
+    app.kubernetes.io/name: checkout-service
+    app.kubernetes.io/part-of: ai-rca
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout-service
+  template:
+    metadata:
+      labels:
+        app: checkout-service
+        app.kubernetes.io/name: checkout-service
+    spec:
+      containers:
+        - name: server
+          image: checkout-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: grpc
+              containerPort: 5050
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "5050"
+            - name: PRODUCT_CATALOG_SERVICE_ADDR
+              value: "product-catalog-service:3550"
+            - name: SHIPPING_SERVICE_ADDR
+              value: "shipping-service:50051"
+            - name: PAYMENT_SERVICE_ADDR
+              value: "payment-service:50051"
+            - name: EMAIL_SERVICE_ADDR
+              value: "email-service:8080"
+            - name: CURRENCY_SERVICE_ADDR
+              value: "currency-service:7000"
+            - name: CART_SERVICE_ADDR
+              value: "cart-service:7070"
+            - name: ENABLE_PROFILER
+              value: "0"
+          readinessProbe:
+            grpc:
+              port: 5050
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            grpc:
+              port: 5050
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi

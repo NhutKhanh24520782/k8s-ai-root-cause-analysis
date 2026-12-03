@@ -4,16 +4,33 @@ kind: Kustomization
 # Base manifests for microservices
 resources:
   - namespaces.yaml
-  - api-gateway/deployment.yaml
-  - api-gateway/service.yaml
-  - order-service/deployment.yaml
-  - order-service/service.yaml
+  - ad-service/deployment.yaml
+  - ad-service/service.yaml
+  - cart-service/deployment.yaml
+  - cart-service/service.yaml
+  - checkout-service/deployment.yaml
+  - checkout-service/service.yaml
+  - currency-service/deployment.yaml
+  - currency-service/service.yaml
+  - email-service/deployment.yaml
+  - email-service/service.yaml
+  - frontend/deployment.yaml
+  - frontend/service.yaml
+  - load-generator/deployment.yaml
   - payment-service/deployment.yaml
   - payment-service/service.yaml
+  - product-catalog-service/deployment.yaml
+  - product-catalog-service/service.yaml
+  - recommendation-service/deployment.yaml
+  - recommendation-service/service.yaml
+  - redis-cart/deployment.yaml
+  - redis-cart/service.yaml
+  # Requires GCP AlloyDB, Secret Manager & Gemini credentials (unused when ENABLE_ASSISTANT is false)
+  # - shopping-assistant-service/deployment.yaml
+  # - shopping-assistant-service/service.yaml
   # - rca-api/deployment.yaml
   # - rca-api/service.yaml
 
 commonLabels:
   app.kubernetes.io/managed-by: argocd
   app.kubernetes.io/part-of: ai-rca
-

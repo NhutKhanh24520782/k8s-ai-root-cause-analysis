@@ -11,9 +11,8 @@ spec:
   selector:
     app: payment-service
   ports:
-    - name: http
-      port: 8002
-      targetPort: http
+    - name: grpc
+      port: 50051
+      targetPort: grpc
       protocol: TCP
   type: ClusterIP
-
