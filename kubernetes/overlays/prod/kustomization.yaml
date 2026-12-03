@@ -36,13 +36,9 @@ images:
   - name: recommendation-service
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/recommendation-service
     newTag: v2.0.1
-  # - name: shopping-assistant-service
-  #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/shopping-assistant-service
-  #   newTag: v1.0.13
-  # - name: rca-api
-  #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
-  #   newTag: latest
-
+  - name: shipping-service
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/shipping-service
+    newTag: v2.0.1
 patches:
   - patch: |-
       - op: replace
