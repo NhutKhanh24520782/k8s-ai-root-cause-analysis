@@ -140,6 +140,8 @@ jobs:
     name: "Promote to ${{ inputs.environment }}"
     needs: validate-inputs
     runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
     permissions:
       contents: write
     steps:
@@ -228,4 +230,3 @@ jobs:
 
           ArgoCD will detect this commit and reconcile changes with EKS automatically.
           EOF
-

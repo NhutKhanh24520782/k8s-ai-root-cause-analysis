@@ -19,13 +19,10 @@ spec:
     namespace: "microservices-dev"
   syncPolicy:
     automated:
-      prune: true
       selfHeal: true
       allowEmpty: false
     syncOptions:
       - CreateNamespace=true
-      - PrunePropagationPolicy=foreground
-      - PruneLast=true
     retry:
       limit: 3
       backoff:
@@ -33,4 +30,3 @@ spec:
         factor: 2
         maxDuration: 3m
   revisionHistoryLimit: 5
-

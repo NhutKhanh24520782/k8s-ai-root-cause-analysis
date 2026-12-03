@@ -18,12 +18,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: "microservices-prod"
   syncPolicy:
-    # Prod environment: Manual sync required (No automated sync)
-    automated: {}
+    # Production is intentionally manual; do not add an automated sync policy.
     syncOptions:
       - CreateNamespace=true
-      - PrunePropagationPolicy=foreground
-      - PruneLast=true
     retry:
       limit: 2
       backoff:
@@ -31,4 +28,3 @@ spec:
         factor: 2
         maxDuration: 5m
   revisionHistoryLimit: 10
-

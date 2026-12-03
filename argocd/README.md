@@ -21,7 +21,12 @@ Dự án áp dụng triệt để nguyên lý GitOps:
 
 3. **ArgoCD đảm nhận toàn bộ CD:**
    - ArgoCD theo dõi Git repository.
-   - Khi thấy commit mới thay đổi `newTag` trong thư mục `kubernetes/overlays/<env>/`, ArgoCD tự động thực hiện đồng bộ (Sync) và Rolling Update các pods trên EKS.
+   - Mỗi Application dùng một overlay và namespace riêng: `microservices-dev`, `microservices-staging`, hoặc `microservices-prod`.
+   - DEV và STAGING tự động đồng bộ overlay tương ứng; PROD chỉ đồng bộ thủ công sau khi được phê duyệt.
+   - Các overlay không quản lý Namespace dùng chung. `CreateNamespace=true` tạo namespace đích khi sync.
+   - Pruning đang tắt trong giai đoạn chuyển đổi để giữ nguyên workload cũ trong namespace `microservices`.
+
+> **Lưu ý chuyển đổi an toàn:** Không xóa namespace `microservices` hoặc bật pruning cho đến khi đã xác nhận workload mới trong cả ba namespace riêng hoạt động ổn định và đã có kế hoạch dọn tài nguyên cũ.
 
 ---
 
@@ -41,9 +46,9 @@ k8s-ai-root-cause-analysis/
 │   │   ├── rca-api/
 │   │   └── kustomization.yaml
 │   └── overlays/              # Cấu hình theo môi trường
-│       ├── dev/kustomization.yaml     # 1 replica, automated sync
-│       ├── staging/kustomization.yaml # 2 replicas, automated sync
-│       └── prod/kustomization.yaml    # 2 replicas, manual sync required
+│       ├── dev/kustomization.yaml     # namespace microservices-dev
+│       ├── staging/kustomization.yaml # namespace microservices-staging
+│       └── prod/kustomization.yaml    # namespace microservices-prod
 │
 └── argocd/
     ├── apps/                  # Khai báo ArgoCD Applications
@@ -81,3 +86,4 @@ argocd app rollback microservices-dev <ID_REVISION>
 argocd app diff microservices-dev
 ```
 
+Để yêu cầu phê duyệt trước khi workflow cập nhật manifest PROD, cấu hình GitHub Environment `prod` với Required reviewers trong repository settings. Sau khi manifest đã được cập nhật, PROD vẫn cần thao tác sync thủ công trong Argo CD.
