@@ -3,6 +3,7 @@ kind: Kustomization
 
 # Base manifests for microservices
 resources:
+  #- namespaces.yaml
   - ad-service/deployment.yaml
   - ad-service/service.yaml
   - cart-service/deployment.yaml
