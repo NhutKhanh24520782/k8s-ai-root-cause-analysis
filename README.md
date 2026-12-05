@@ -104,7 +104,7 @@ Main operational flow:
 ## Prerequisites
 
 | Tool | Recommended Version |
-|---|---|
+| --- | --- |
 | AWS CLI | v2 |
 | Terraform | >= 1.10 |
 | kubectl | Compatible with Kubernetes / EKS |
@@ -169,7 +169,7 @@ See [terraform/README.md](terraform/README.md) for infrastructure details and AW
 The repository supports deployment to three independent namespaces:
 
 | Environment | Namespace | Argo CD sync policy |
-|---|---|---|
+| --- | --- | --- |
 | Development | `microservices-dev` | Automatic sync and self-healing |
 | Staging | `microservices-staging` | Automatic sync and self-healing |
 | Production | `microservices-prod` | Manual sync; no automated sync policy |
@@ -364,6 +364,8 @@ helm upgrade --install kube-prometheus-stack \
   --wait
 ```
 
+
+
 Access Grafana:
 
 ```bash
@@ -404,7 +406,7 @@ kubectl get pods,svc -n microservices-dev
 ## Implementation Status
 
 | Component | Status |
-|---|---|
+| --- | --- |
 | AWS VPC & EKS via Terraform | Configured |
 | ECR repositories | Configured |
 | Microservices (Online Boutique) & Redis | Manifests and source code ready |

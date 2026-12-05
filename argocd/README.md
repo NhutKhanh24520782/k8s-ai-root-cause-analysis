@@ -32,7 +32,7 @@ Dự án áp dụng triệt để nguyên lý GitOps:
 
 ## 2. Cấu Trúc Thư Mục GitOps
 
-```
+```text
 k8s-ai-root-cause-analysis/
 ├── .github/workflows/
 │   ├── ci.yml                 # CI: Build & Push ECR theo Git Tag
