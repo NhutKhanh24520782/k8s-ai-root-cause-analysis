@@ -94,7 +94,7 @@ Main operational flow:
 ├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
 ├── monitoring/               Prometheus, Grafana dashboards, and Helm values
 ├── ml/                       Datasets, notebooks, feature engineering, and model training
-├── rca-api/                  Pydantic schemas, predictor contract, and planned FastAPI service
+├── rca-api/                  FastAPI RCA API serving the XGBoost model (Dockerfile, tests)
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
@@ -416,7 +416,7 @@ kubectl get pods,svc -n microservices-dev
 | ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
 | Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
-| FastAPI RCA API | Not implemented; schemas and Kubernetes manifests exist |
+| FastAPI RCA API | Implemented in `rca-api/` (XGBoost model); not yet built by CI or enabled in Kustomize |
 | Slack alert integration | Not implemented |
 | Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
 | Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
@@ -430,7 +430,7 @@ kubectl get pods,svc -n microservices-dev
 - Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
 - Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
 - GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
-- The RCA API directory contains Pydantic schemas and the ML predictor wrapper, plus optional Kubernetes manifests, but no FastAPI application, Dockerfile, requirements file, or deployed API implementation exists.
+- The RCA API (`rca-api/`) serves the XGBoost model from `ml/models/xgboost_re1_re2/` with `/health`, `/predict` and `/metrics`; its manifests in `kubernetes/base/rca-api/` stay disabled until CI pushes the image.
 - The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
 - The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
 
