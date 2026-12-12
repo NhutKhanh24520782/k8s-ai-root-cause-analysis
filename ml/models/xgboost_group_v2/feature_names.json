@@ -1,0 +1,17 @@
+[
+  "gw_request_rate",
+  "gw_error_rate",
+  "gw_p95_latency",
+  "order_request_rate",
+  "order_error_rate",
+  "order_p95_latency",
+  "order_cpu",
+  "order_mem",
+  "payment_request_rate",
+  "payment_error_rate",
+  "payment_p95_latency",
+  "payment_cpu",
+  "payment_mem",
+  "db_query_latency_p95",
+  "db_connection_count"
+]

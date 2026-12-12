@@ -93,12 +93,14 @@ dmypy.json
 # Local model artifacts — use MLflow or S3 instead
 ml/models/*
 !ml/models/xgboost_re1_re2/
+!ml/models/xgboost_re1_re2_v2/
+!ml/models/xgboost_group_v2/
 ml/artifacts/
-# Large datasets — store in S3 or DVC
+# Large datasets — store in S3 or DVC (keep >100MB full CSV ignored for GitHub)
 ml/data/raw/
 ml/data/processed/
-*.csv
-!ml/models/xgboost_re1_re2/*.csv
+ml/data/rcaeval/
+ml/data/rcaeval_re1_re2_full_01.csv
 *.parquet
 *.pkl
 *.joblib

@@ -1,0 +1,30 @@
+{
+  "created_at_utc": "2026-12-12T20:17:20.637849+00:00",
+  "framework": "xgboost",
+  "xgboost_version": "3.4.1",
+  "dataset_source": "phamquiluan/RCAEval (RE1-OB)",
+  "target": "fault_type",
+  "classes": [
+    "cpu",
+    "delay",
+    "disk",
+    "loss",
+    "mem",
+    "normal"
+  ],
+  "n_features": 43,
+  "metrics": {
+    "accuracy": 0.9567,
+    "macro_f1": 0.9413,
+    "top2_accuracy": 0.9912
+  },
+  "artifacts": {
+    "native_json": "xgboost_rca_model.json",
+    "native_ubj": "xgboost_rca_model.ubj",
+    "python_bundle": "rca_xgboost_bundle.joblib",
+    "labels": "label_encoder.json",
+    "features": "feature_names.json",
+    "baselines": "default_baselines.json",
+    "evaluation_report": "evaluation_report.json"
+  }
+}

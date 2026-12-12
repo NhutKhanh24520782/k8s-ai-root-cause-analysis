@@ -1,5 +1,3 @@
-"""Train and export an XGBoost Root Cause Analysis model on RCAEval RE1 telemetry."""
-
 from __future__ import annotations
 
 import argparse
@@ -23,7 +21,7 @@ from sklearn.utils.class_weight import compute_sample_weight
 from rcaeval_loader import ONLINE_BOUTIQUE_SERVICES, build_rcaeval_dataset
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 METADATA_COLUMNS = (
     "case_id",
@@ -41,7 +39,6 @@ NORMAL_LABEL_TOKENS = {"0", "0.0", "normal", "healthy", "ok", "none", "false"}
 
 
 def _encode_binary_labels(series: pd.Series) -> np.ndarray:
-    """Map normal/0 labels to 0 and all fault labels to 1."""
     tokens = series.astype(str).str.strip().str.lower()
     return np.where(tokens.isin(NORMAL_LABEL_TOKENS), 0, 1).astype(int)
 
@@ -53,9 +50,8 @@ def load_or_build_dataset(
     max_samples: int,
     data_dir: str,
     force_fetch: bool = False,
-    label_mode: str = "binary",
+    label_mode: str = "auto",
 ) -> Tuple[pd.DataFrame, Dict[str, Dict[str, float]]]:
-    """Load preprocessed CSV or fetch/build from Hugging Face RCAEval if needed."""
     baseline_path = os.path.splitext(data_path)[0] + "_baselines.json"
     if not force_fetch and os.path.exists(data_path):
         df = pd.read_csv(data_path)
@@ -65,7 +61,7 @@ def load_or_build_dataset(
                 baselines = json.load(f)
         return df, baselines
 
-    loader_mode = "multiclass" if label_mode == "multiclass" else "binary"
+    loader_mode = "binary" if label_mode == "binary" else "multiclass"
     return build_rcaeval_dataset(
         dataset=dataset,
         cases_per_fault=cases_per_fault,
@@ -80,7 +76,6 @@ def split_by_case_stratified(
     df: pd.DataFrame,
     test_fraction: float = 0.34,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, List[str], List[str]]:
-    """Split train/test strictly by case_id/run_id to prevent temporal leakage."""
     group_col = "case_id" if "case_id" in df.columns else "run_id"
     if group_col not in df.columns:
         raise ValueError("Dataset must contain a 'case_id' or 'run_id' column for leakage-free splitting.")
@@ -179,7 +174,6 @@ def evaluate_xgboost(
     class_names: Sequence[str],
     output_dir: str,
 ) -> Dict[str, object]:
-    """Evaluate XGBoost classifier on held-out cases and write plots + metrics."""
     y_pred = model.predict(X_test)
     probs = model.predict_proba(X_test)
 
@@ -236,7 +230,6 @@ def export_model_artifacts(
     dataset_name: str,
     output_dir: str,
 ) -> Dict[str, str]:
-    """Export native XGBoost files, joblib bundle, metadata, and AWS packaging manifest."""
     os.makedirs(output_dir, exist_ok=True)
     class_names = [str(c) for c in label_encoder.classes_]
 
@@ -344,7 +337,6 @@ def _log_mlflow_run(
 
 
 def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
-    """Run dataset load -> split -> XGBoost fit -> evaluation -> artifact export."""
     df, default_baselines = load_or_build_dataset(
         data_path=args.data,
         dataset=args.dataset,
@@ -360,8 +352,15 @@ def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
 
     target_col = "fault_type" if "fault_type" in df.columns else "label"
     raw_unique = set(df[target_col].astype(str).str.strip().unique())
+    if len(raw_unique) < 2:
+        raise ValueError(f"Target column '{target_col}' must have at least 2 distinct classes, got {sorted(raw_unique)}")
+
     use_binary = args.label_mode == "binary" or (
-        args.label_mode == "auto" and raw_unique.issubset({"0", "1", "0.0", "1.0"})
+        args.label_mode == "auto"
+        and (
+            raw_unique.issubset({"0", "1", "0.0", "1.0"})
+            or (len(raw_unique) == 2 and any(t.lower() in NORMAL_LABEL_TOKENS for t in raw_unique))
+        )
     )
 
     le = LabelEncoder()
@@ -377,8 +376,12 @@ def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
         class_names = [str(c) for c in le.classes_]
         y_train = le.transform(train_df[target_col].astype(str))
         y_test = le.transform(test_df[target_col].astype(str))
-        objective = "multi:softprob"
-        eval_metric = "mlogloss"
+        if len(class_names) == 2:
+            objective = "binary:logistic"
+            eval_metric = "logloss"
+        else:
+            objective = "multi:softprob"
+            eval_metric = "mlogloss"
 
     X_train = train_df[feature_cols]
     X_test = test_df[feature_cols]
@@ -391,7 +394,7 @@ def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
     )
     print(f"[*] Classes ({len(class_names)}): {class_names} | Features: {len(feature_cols)}")
 
-    xgb_params = {
+    xgb_params: Dict[str, object] = {
         "n_estimators": args.n_estimators,
         "max_depth": args.max_depth,
         "learning_rate": args.learning_rate,
@@ -403,13 +406,15 @@ def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
         "random_state": 42,
         "n_jobs": -1,
     }
+    if objective == "multi:softprob":
+        xgb_params["num_class"] = len(class_names)
+
     model = xgb.XGBClassifier(**xgb_params)
     model.fit(X_train, y_train, sample_weight=sample_weights, eval_set=[(X_test, y_test)], verbose=False)
 
     os.makedirs(args.output_dir, exist_ok=True)
     eval_results = evaluate_xgboost(model, X_test, y_test, class_names, args.output_dir)
 
-    # Export held-out test predictions CSV for easy inspection in Excel / pandas.
     y_pred_idx = model.predict(X_test)
     probs = model.predict_proba(X_test)
     pred_labels = [class_names[int(i)] for i in y_pred_idx]
@@ -501,21 +506,21 @@ def train_pipeline(args: argparse.Namespace) -> Dict[str, object]:
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train XGBoost RCA classifier on RCAEval RE1.")
-    parser.add_argument("--data", default="ml/data/rcaeval_re1_ob_sample.csv", help="Processed dataset CSV path")
+    parser.add_argument("--data", default="ml/data/rcaeval_re1_compact.csv", help="Processed dataset CSV path")
     parser.add_argument("--dataset", default="RE1-OB", help="RCAEval dataset suite (used if fetching)")
     parser.add_argument("--cases-per-fault", type=int, default=5, help="Cases per fault when fetching")
     parser.add_argument("--max-samples", type=int, default=2000, help="Approx max rows when fetching (0 = all)")
     parser.add_argument("--data-dir", default="ml/data/rcaeval", help="Parquet cache directory")
     parser.add_argument("--fetch", action="store_true", help="Force re-download/rebuild dataset CSV")
-    parser.add_argument("--output-dir", default="ml/models/xgboost", help="Directory for exported model artifacts")
+    parser.add_argument("--output-dir", default="ml/models/xgboost_re1_re2_v2", help="Directory for exported model artifacts")
     parser.add_argument("--test-size", type=float, default=0.25, help="Fraction of cases held out for test")
-    parser.add_argument("--n-estimators", type=int, default=200, help="Number of XGBoost trees")
-    parser.add_argument("--max-depth", type=int, default=5, help="Max tree depth")
+    parser.add_argument("--n-estimators", type=int, default=250, help="Number of XGBoost trees")
+    parser.add_argument("--max-depth", type=int, default=6, help="Max tree depth")
     parser.add_argument("--learning-rate", type=float, default=0.08, help="Boosting learning rate")
     parser.add_argument(
         "--label-mode",
         choices=("binary", "multiclass", "auto"),
-        default="binary",
+        default="auto",
         help="Target label mode: binary (0=normal, 1=fault), multiclass, or auto",
     )
     parser.add_argument("--mlflow", action="store_true", help="Log run & artifacts to MLflow")

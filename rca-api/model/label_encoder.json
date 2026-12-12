@@ -1,0 +1,10 @@
+{
+  "classes": [
+    "cpu",
+    "delay",
+    "disk",
+    "loss",
+    "mem",
+    "normal"
+  ]
+}

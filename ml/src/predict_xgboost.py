@@ -120,11 +120,18 @@ def run_sample_check(model_dir: str, csv_path: str, n_rows: int = 6) -> None:
         with open(report_path, "r", encoding="utf-8") as f:
             test_cases = json.load(f).get("test_cases", [])
         if test_cases and group_col in df.columns:
-            df = df[df[group_col].astype(str).isin([str(x) for x in test_cases])]
+            filtered = df[df[group_col].astype(str).isin([str(x) for x in test_cases])]
+            if not filtered.empty:
+                df = filtered
 
     samples = []
     for _, grp in df.groupby("fault_type", sort=True):
-        samples.append(grp.iloc[len(grp) // 2])
+        if group_col in grp.columns:
+            mid_case = grp.iloc[len(grp) // 2][group_col]
+            case_grp = grp[grp[group_col] == mid_case]
+            samples.append(case_grp.iloc[len(case_grp) // 2])
+        else:
+            samples.append(grp.iloc[len(grp) // 2])
     sample_df = pd.DataFrame(samples[:n_rows])
 
     print("\n--- Verification Predictions on Held-Out Samples ---")

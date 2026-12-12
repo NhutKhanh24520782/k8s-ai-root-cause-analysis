@@ -1,0 +1,10 @@
+{
+  "classes": [
+    "cpu_stress",
+    "db_slowness",
+    "memory_leak",
+    "network_latency",
+    "normal",
+    "payment_failure"
+  ]
+}
