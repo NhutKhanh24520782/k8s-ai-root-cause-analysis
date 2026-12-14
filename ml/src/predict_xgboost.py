@@ -15,8 +15,8 @@ import pandas as pd
 import xgboost as xgb
 
 from rcaeval_loader import (
-    ONLINE_BOUTIQUE_SERVICES,
     compute_baseline_stats,
+    discover_services,
     engineer_rca_features,
     extract_canonical_telemetry,
     rank_anomalous_services,
@@ -85,9 +85,10 @@ class XGBoostRCAPredictor:
         with open(inject_path, "r", encoding="utf-8") as f:
             inject_time = int(f.read().strip())
 
-        canonical_df = extract_canonical_telemetry(raw_df)
-        baselines = compute_baseline_stats(canonical_df, inject_time)
-        feat_df = engineer_rca_features(canonical_df, baselines)
+        services = discover_services(raw_df)
+        canonical_df = extract_canonical_telemetry(raw_df, services=services)
+        baselines = compute_baseline_stats(canonical_df, inject_time, services=services)
+        feat_df = engineer_rca_features(canonical_df, baselines, services=services)
 
         faulty_indices = np.where(canonical_df["time"].to_numpy() >= inject_time + 15)[0]
         if len(faulty_indices) == 0:
@@ -99,7 +100,7 @@ class XGBoostRCAPredictor:
         suspected_services = rank_anomalous_services(
             canonical_df.iloc[target_idx],
             baselines,
-            services=ONLINE_BOUTIQUE_SERVICES,
+            services=services,
             top_k=3,
         )
 

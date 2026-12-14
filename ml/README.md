@@ -1,129 +1,246 @@
-# ml/
+# ml/ — Pipeline Machine Learning cho K8s Root Cause Analysis (RCA)
 
-> **Status:** No ML code, datasets, or model artifacts exist yet.  
-> This README documents the planned ML pipeline design.
+Thư mục này chứa toàn bộ mã nguồn tiền xử lý dữ liệu, huấn luyện mô hình **XGBoost**, đánh giá mô hình, suy luận kiểm thử (inference) và đóng gói model cho `rca-api`.
 
----
-
-## Purpose
-
-This directory will contain everything related to the machine learning pipeline: dataset preparation, feature engineering, model training, evaluation, and MLflow experiment tracking. The output of this pipeline is a trained model artifact that the RCA API loads to serve predictions.
+> **Nguồn dữ liệu:** [`phamquiluan/RCAEval`](https://huggingface.co/datasets/phamquiluan/RCAEval) trên Hugging Face.  
+> **Hỗ trợ đầy đủ 3 ứng dụng:** Train Ticket (`TT`), Sock Shop (`SS`), và Online Boutique (`OB`) cho cả `RE1`, `RE2` (và `RE3`).
 
 ---
 
-## Incident Labels
+## 1. Cấu trúc thư mục & chức năng từng file
 
-The classifier will distinguish between the following root-cause categories:
-
-| Label | Description |
-|-------|-------------|
-| `normal` | No incident; baseline healthy traffic |
-| `database_slow` | Database query latency significantly elevated, causing upstream timeouts |
-| `payment_failure` | Payment Service returning high error rates (5xx) |
-| `cpu_stress` | Node or container CPU saturation |
-
-Additional labels may be introduced in later phases if the team collects sufficient data.
-
----
-
-## Data Collection Plan
-
-Metrics will be collected from **controlled incident runs** performed against the EKS cluster using scripts in `scripts/`. Each run must:
-
-1. Start from a stable baseline state.
-2. Inject a single known fault (one label per run).
-3. Record the `incident_run_id`, start time, end time, and label for the run.
-4. Export a Prometheus metric snapshot (PromQL query result) for the run window.
-
-Metric snapshots will be stored in S3 (not committed to Git — large datasets are excluded by `.gitignore`).
-
----
-
-## Dataset Schema
-
-The exact feature schema must be agreed upon by the team before implementation begins. The following fields are expected:
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `incident_run_id` | string | Unique identifier for the incident run (used for group-based train/test split) |
-| `timestamp` | float | Unix timestamp of the observation window |
-| `label` | string | Root-cause category (one of the four labels above) |
-| `request_rate_rps` | float | Requests per second (averaged over the observation window) |
-| `error_rate_pct` | float | Percentage of 5xx responses |
-| `p99_latency_ms` | float | 99th-percentile request latency in milliseconds |
-| `cpu_usage_pct` | float | Pod CPU usage as a percentage of the requested limit |
-| `memory_usage_mb` | float | Pod memory working set in MB |
-| `pod_restart_count` | int | Number of Pod restarts during the observation window |
-
-**The schema must be finalized before any training code or API input schema is written.** Schema changes after the API is deployed require a coordinated update of both the model and the API.
-
----
-
-## Train/Test Split Strategy
-
-`incident_run_id` will be used as the group key for train/test splitting. This ensures that all observations from a single incident run appear in either the training set or the test set, but not both. This prevents data leakage caused by temporal correlation within a single run.
-
-Use `sklearn.model_selection.GroupShuffleSplit` or `GroupKFold` for this purpose.
-
----
-
-## Planned Model Pipeline
-
-### Step 1 — Baseline
-A threshold-based classifier that applies hand-tuned rules (e.g., "if `error_rate_pct > 20` → `payment_failure`"). This establishes a minimum performance floor before any ML model is trained.
-
-### Step 2 — Random Forest
-A `sklearn.ensemble.RandomForestClassifier` trained on the features above. Start with default hyperparameters; tune if the baseline evaluation shows room for improvement.
-
-### Evaluation Metrics
-All models must be evaluated on the held-out test set with:
-- Per-class **Precision**, **Recall**, and **F1-score**.
-- **Macro-averaged F1** as the primary summary metric.
-- A **confusion matrix** to identify which classes are confused.
-
-Results must be logged to MLflow.
-
----
-
-## MLflow Integration
-
-All training runs will be tracked with MLflow:
-
-- **Parameters:** model type, hyperparameters, feature list, dataset version.
-- **Metrics:** Macro-F1, per-class Precision/Recall.
-- **Artifacts:** trained model (`.pkl` or MLflow model format), confusion matrix plot, feature importance chart.
-
-The MLflow tracking server URI is configured via the `MLFLOW_TRACKING_URI` environment variable (see `.env.example`). Do not hardcode a URI in training scripts.
-
-The best model will be registered in the **MLflow Model Registry** and promoted to the `Staging` or `Production` stage before the RCA API loads it.
-
----
-
-## Important Constraints
-
-- Do **not** commit trained model files (`.pkl`, `.joblib`, `.h5`) to Git. Store them in MLflow artifacts backed by S3.
-- Do **not** commit raw or processed datasets to Git. Store them in the S3 data bucket.
-- The `.gitignore` at the repository root excludes `ml/models/`, `ml/artifacts/`, `ml/data/`, `mlruns/`, and common ML artifact file extensions.
-
----
-
-## Planned Subdirectory Structure
-
-The following structure will be created when implementation begins. It is **not created now** because no source files exist yet.
-
-```
+```text
 ml/
-├── data/               ← gitignored; raw and processed datasets stored in S3
-├── notebooks/          ← exploratory analysis (committed without output cells)
+├── README.md                         # Tài liệu hướng dẫn này
+├── requirements.txt                  # Thư viện Python cần cài đặt
+├── Dockerfile.train                  # Dockerfile để chạy train trong container
 ├── src/
-│   ├── features.py     ← feature engineering functions
-│   ├── train.py        ← training script
-│   └── evaluate.py     ← evaluation script
-└── requirements.txt    ← ML-specific Python dependencies
+│   ├── rcaeval_loader.py             # Tải raw dataset từ HuggingFace, tự động nhận diện service (OB/TT/SS), tạo feature và đánh nhãn
+│   ├── train_xgboost.py              # Train mô hình XGBoost (TT + SS), test/đánh giá (OB), xuất báo cáo JSON + hình ảnh
+│   ├── predict_xgboost.py            # Load model đã train để chạy dự đoán kiểm thử trên CSV hoặc thư mục case parquet
+│   └── package_model.py              # Đồng bộ artifact sang rca-api/model/ và đóng gói file .tar.gz + SHA-256
+├── data/                             # (gitignored) Cache dữ liệu raw parquet và các file CSV đã xử lý
+│   ├── rcaeval/                      # Raw files tải từ HuggingFace (cases.parquet + các thư mục case)
+│   ├── rcaeval_train_tt_ss.csv       # Dataset train (Train Ticket + Sock Shop)
+│   └── rcaeval_test_ob.csv           # Dataset test (Online Boutique)
+├── models/                           # (gitignored) Thư mục lưu model, báo cáo đánh giá và ảnh biểu đồ
+│   └── xgboost_tt_ss_to_ob/
+│       ├── xgboost_rca_model.json    # Model XGBoost định dạng JSON (dùng cho API/inference)
+│       ├── xgboost_rca_model.ubj     # Model XGBoost định dạng nhị phân UBJ
+│       ├── rca_xgboost_bundle.joblib # Bundle Python đầy đủ (model + encoder + baselines)
+│       ├── label_encoder.json        # Danh sách tên lớp (labels)
+│       ├── feature_names.json        # Danh sách 43 feature đầu vào theo đúng thứ tự
+│       ├── default_baselines.json    # Giá trị baseline mặc định (mean/std)
+│       ├── manifest.json             # Metadata tổng hợp phiên bản, dataset và chỉ số chính
+│       ├── evaluation_report.json    # Báo cáo chi tiết: Accuracy, Precision, Recall, F1, Confusion Matrix, TP/TN/FP/FN
+│       ├── confusion_matrix.png      # Ảnh ma trận nhầm lẫn (Confusion Matrix)
+│       ├── evaluation_metrics.png    # Ảnh biểu đồ Accuracy / Precision / Recall / F1-score
+│       ├── feature_importance.png    # Ảnh top 15 feature quan trọng nhất
+│       ├── predictions_test_rows.csv # Kết quả dự đoán từng dòng trên tập test
+│       └── case_predictions_summary.csv # Tỷ lệ dự đoán đúng theo từng case lỗi
+└── artifacts/                        # (gitignored) File đóng gói .tar.gz và checksum .sha256
 ```
 
 ---
 
-## Current Implementation Status
+## 2. Luồng dữ liệu & luồng thực thi tổng thể
 
-No training code, datasets, or model artifacts exist yet. Implementation begins in **Phase 8** of the project roadmap (see root `README.md`).
+### Luồng dữ liệu
+
+```text
+Raw dataset -----------> Labeled dataset -------------> Model ----------------------> Đánh giá
+            Labeling       (TT và SS)       training           chạy test với OB
+```
+
+### Luồng hoạt động
+
+```text
+Tải raw dataset (OB, TT, SS)
+        │
+        ▼
+Đánh nhãn & trích xuất feature (rcaeval_loader.py)
+  - Tự động phát hiện danh sách service từ file metrics.parquet
+  - Tính baseline mean/std từ giai đoạn bình thường trước khi inject lỗi
+  - Sinh 43 feature độc lập với tên service (CPU/RAM/Latency/Load/Error z-score & ratio)
+  - Xuất 2 file riêng:
+      • rcaeval_train_tt_ss.csv  (CHỈ dùng để train)
+      • rcaeval_test_ob.csv      (CHỈ dùng để test / đánh giá)
+        │
+        ▼
+Train model XGBoost trên TT + SS (train_xgboost.py)
+        │
+        ▼
+Test trên Online Boutique (OB) & xuất kết quả đánh giá
+  - evaluation_report.json
+  - confusion_matrix.png
+  - evaluation_metrics.png
+  - feature_importance.png
+        │
+        ▼
+(Tùy chọn) Đóng gói model sang rca-api (package_model.py)
+```
+
+> **Quan trọng:** Online Boutique (`OB`) **KHÔNG** được dùng trong quá trình train. Mô hình chỉ học từ **Train Ticket (`TT`)** và **Sock Shop (`SS`)**, sau đó được kiểm thử chéo (cross-system test) trên **Online Boutique (`OB`)** để đánh giá khả năng tổng quát hóa thực tế.
+
+---
+
+## 3. Cài đặt môi trường
+
+Chạy từ thư mục gốc của repository:
+
+```bash
+pip install -r ml/requirements.txt
+```
+
+---
+
+## 4. Hướng dẫn chạy từng bước
+
+### Bước 1 — Tạo dataset TRAIN (Train Ticket + Sock Shop, Binary 0/1)
+
+```bash
+python ml/src/rcaeval_loader.py \
+  --dataset RE1-TT,RE1-SS,RE2-TT,RE2-SS \
+  --cases-per-fault 0 \
+  --max-samples 0 \
+  --data-dir ml/data/rcaeval \
+  --output ml/data/rcaeval_train_tt_ss.csv
+```
+
+> Dataset được gán nhãn **nhị phân** (`0 = normal`, `1 = fault`) và tự động cân bằng 1:1 giữa `0` và `1` trên từng case khi `--max-samples 0`.
+
+### Bước 2 — Tạo dataset TEST (Online Boutique, Binary 0/1)
+
+```bash
+python ml/src/rcaeval_loader.py \
+  --dataset RE1-OB,RE2-OB \
+  --cases-per-fault 0 \
+  --max-samples 0 \
+  --data-dir ml/data/rcaeval \
+  --output ml/data/rcaeval_test_ob.csv
+```
+
+*(Ngoài ra có thể test riêng từng bộ, ví dụ `--dataset RE2-TT` hoặc `--dataset RE2-SS`, script sẽ tự nhận diện đúng danh sách service của ứng dụng đó.)*
+
+### Bước 3 — Train model trên TT + SS và test/đánh giá trên OB
+
+```bash
+python ml/src/train_xgboost.py \
+  --data ml/data/rcaeval_train_tt_ss.csv \
+  --test-data ml/data/rcaeval_test_ob.csv \
+  --output-dir ml/models/xgboost_tt_ss_to_ob_binary
+```
+
+Sau khi chạy xong, kiểm tra các file kết quả trong `ml/models/xgboost_tt_ss_to_ob_binary/`:
+- `evaluation_report.json`
+- `confusion_matrix.png`
+- `evaluation_metrics.png`
+- `feature_importance.png`
+- `case_predictions_summary.csv`
+
+### Bước 4 — Kiểm thử dự đoán nhanh (tùy chọn)
+
+Chạy kiểm tra trên một số dòng của tập test OB:
+
+```bash
+python ml/src/predict_xgboost.py \
+  --model-dir ml/models/xgboost_tt_ss_to_ob \
+  --csv ml/data/rcaeval_test_ob.csv
+```
+
+Hoặc chạy dự đoán trực tiếp trên 1 thư mục case raw parquet (hỗ trợ cả OB, TT, SS):
+
+```bash
+python ml/src/predict_xgboost.py \
+  --model-dir ml/models/xgboost_tt_ss_to_ob \
+  --case-dir ml/data/rcaeval/re1ob_adservice_cpu_1
+```
+
+### Bước 5 — Đóng gói model cho `rca-api` / AWS (tùy chọn)
+
+```bash
+python ml/src/package_model.py \
+  --model-dir ml/models/xgboost_tt_ss_to_ob \
+  --api-model-dir rca-api/model \
+  --archive-path ml/artifacts/rca-xgboost-model.tar.gz
+```
+
+---
+
+## 5. Mô tả chi tiết các tham số truyền vào
+
+### `ml/src/rcaeval_loader.py`
+
+| Tham số | Mặc định | Ý nghĩa |
+|---------|----------|---------|
+| `--dataset` | `RE1-OB` | Tên bộ dữ liệu RCAEval muốn tải. Có thể truyền 1 bộ (vd: `RE2-TT`) hoặc nhiều bộ cách nhau dấu phẩy (vd: `RE1-TT,RE1-SS,RE2-TT,RE2-SS`). Hỗ trợ: `RE1-OB`, `RE1-SS`, `RE1-TT`, `RE2-OB`, `RE2-SS`, `RE2-TT`, `RE3-OB`, `RE3-SS`, `RE3-TT`. |
+| `--cases-per-fault` | `5` | Số case lấy cho **mỗi loại lỗi trong từng bộ dataset** (`0` = lấy toàn bộ). |
+| `--max-samples` | `2000` | Tổng số dòng dữ liệu xấp xỉ sau khi lấy mẫu đều (`0` = giữ toàn bộ dòng). |
+| `--data-dir` | `ml/data/rcaeval` | Thư mục cache các file parquet raw tải từ Hugging Face. |
+| `--output` | `ml/data/rcaeval_re1_ob_sample.csv` | Đường dẫn file CSV đầu ra (sẽ tạo thêm file `*_baselines.json` cùng tên). |
+| `--no-balance` | `False` | Tắt cân bằng 1:1 giữa `0` (normal) và `1` (fault) trên từng case khi `--max-samples 0`. |
+
+### `ml/src/train_xgboost.py`
+
+| Tham số | Mặc định | Ý nghĩa |
+|---------|----------|---------|
+| `--data` | `ml/data/rcaeval_train_tt_ss.csv` | Đường dẫn file CSV dùng để **train**. |
+| `--dataset` | `RE1-TT,RE1-SS,RE2-TT,RE2-SS` | Tên subset RCAEval dùng để tải nếu file `--data` chưa tồn tại (hoặc khi bật `--fetch`). |
+| `--test-data` | *(trống)* | Đường dẫn file CSV dùng riêng để **test** (vd: `ml/data/rcaeval_test_ob.csv`). Nếu để trống, script tự chia train/test theo `case_id` từ `--data`. |
+| `--test-dataset` | `RE1-OB,RE2-OB` | Tên subset RCAEval dùng để tải nếu truyền `--test-data` nhưng file chưa tồn tại. |
+| `--cases-per-fault` | `5` | Số case mỗi lỗi mỗi dataset (chỉ áp dụng khi tải mới, `0` = lấy toàn bộ). |
+| `--max-samples` | `2000` | Tổng số dòng tối đa xấp xỉ (chỉ áp dụng khi tải mới, `0` = giữ toàn bộ). |
+| `--data-dir` | `ml/data/rcaeval` | Thư mục cache parquet raw. |
+| `--fetch` | `False` | Cờ ép tải lại / rebuild CSV từ Hugging Face. |
+| `--output-dir` | `ml/models/xgboost_tt_ss_to_ob_binary` | Thư mục xuất model, báo cáo JSON và các file hình ảnh đánh giá. |
+| `--test-size` | `0.25` | Tỷ lệ case tách ra làm tập test (chỉ dùng khi **không** truyền `--test-data`). |
+| `--n-estimators` | `250` | Số lượng cây (trees) của XGBoost. |
+| `--max-depth` | `6` | Độ sâu tối đa của mỗi cây. |
+| `--learning-rate` | `0.08` | Tốc độ học (learning rate). |
+| `--mlflow` | `False` | Bật ghi log params, metrics và ảnh biểu đồ lên MLflow (`MLFLOW_TRACKING_URI`). |
+
+### `ml/src/predict_xgboost.py`
+
+| Tham số | Mặc định | Ý nghĩa |
+|---------|----------|---------|
+| `--model-dir` | `ml/models/xgboost` | Thư mục chứa artifact model đã train (`xgboost_rca_model.json`, `label_encoder.json`, `feature_names.json`). |
+| `--csv` | `ml/data/rcaeval_re1_ob_sample.csv` | File CSV để chạy kiểm thử dự đoán mẫu. |
+| `--case-dir` | `None` | Đường dẫn tới 1 thư mục case raw (chứa `metrics.parquet` và `inject_time.txt`) để chạy suy luận end-to-end. |
+
+### `ml/src/package_model.py`
+
+| Tham số | Mặc định | Ý nghĩa |
+|---------|----------|---------|
+| `--model-dir` | `ml/models/xgboost` | Thư mục model đầu vào. |
+| `--api-model-dir` | `rca-api/model` | Thư mục đích để copy các file suy luận cho API. |
+| `--archive-path` | `ml/artifacts/rca-xgboost-model.tar.gz` | Đường dẫn file nén `.tar.gz` đầu ra (tạo kèm file `.sha256`). |
+
+---
+
+## 6. Các tiêu chí đánh giá mô hình
+
+| Metric | Ý nghĩa | Công dụng |
+|--------|---------|-----------|
+| **Accuracy** | Tỷ lệ dự đoán đúng trên tổng số mẫu | Đánh giá độ chính xác tổng thể |
+| **Precision** | Trong các mẫu dự đoán là một lớp, có bao nhiêu mẫu đúng | Hạn chế dự đoán nhầm (FP) |
+| **Recall** | Trong các mẫu thực sự thuộc một lớp, model tìm được bao nhiêu | Hạn chế bỏ sót (FN) |
+| **F1-score** | Trung bình điều hòa của Precision và Recall | Cân bằng giữa Precision và Recall |
+| **Confusion Matrix** | Ma trận thể hiện số lượng và tỷ lệ dự đoán đúng/sai (TP, TN, FP, FN) | Phân tích chi tiết lớp nào dễ bị nhầm lẫn |
+
+### Ý nghĩa TP / TN / FP / FN trong Confusion Matrix
+
+| Thành phần | Tên đầy đủ | Ý nghĩa |
+|------------|------------|---------|
+| **TP** | True Positive | Thực tế Positive, dự đoán Positive → Đúng |
+| **TN** | True Negative | Thực tế Negative, dự đoán Negative → Đúng |
+| **FP** | False Positive | Thực tế Negative, dự đoán Positive → Sai |
+| **FN** | False Negative | Thực tế Positive, dự đoán Negative → Sai |
+
+Tất cả các chỉ số trên (bao gồm cả TP/TN/FP/FN cho từng lớp) được lưu tự động trong `evaluation_report.json` và trực quan hóa ra hai file ảnh `confusion_matrix.png` và `evaluation_metrics.png`.
+
+---
+
+## 7. Lưu ý Git
+
+- `.gitignore` bỏ qua `ml/data/`, `ml/models/`, `ml/artifacts/`, `mlruns/` để tránh push file dữ liệu/model nặng lên Git.
+- Chỉ commit mã nguồn (`ml/src/*.py`), tài liệu (`ml/README.md`, `ml/requirements.txt`, `ml/Dockerfile.train`) và các hình ảnh báo cáo đánh giá khi cần đưa vào repo sau khi đã duyệt.

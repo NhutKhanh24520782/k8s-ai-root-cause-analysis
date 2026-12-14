@@ -21,6 +21,7 @@ INFERENCE_FILES = (
 ARCHIVE_EXTRA_FILES = (
     "evaluation_report.json",
     "confusion_matrix.png",
+    "evaluation_metrics.png",
     "feature_importance.png",
 )
 

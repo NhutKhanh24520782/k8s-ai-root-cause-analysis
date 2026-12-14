@@ -14,8 +14,8 @@ ML_SRC = ROOT / "ml" / "src"
 try:
     import numpy as np
     import pandas as pd
-    import xgboost  # noqa: F401
-    import sklearn  # noqa: F401
+    import xgboost
+    import sklearn
 
     if str(ML_SRC) not in sys.path:
         sys.path.insert(0, str(ML_SRC))
@@ -79,7 +79,6 @@ class RCAEvalXGBoostTests(unittest.TestCase):
         base_a = loader.compute_baseline_stats(canon_a, inj_a)
         base_b = loader.compute_baseline_stats(canon_b, inj_b)
 
-        # Baseline must ignore post-injection spikes.
         self.assertLess(base_a["adservice__cpu"]["mean"], 15.0)
         self.assertLess(base_b["checkoutservice__latency_ms"]["mean"], 30.0)
 
@@ -137,12 +136,12 @@ class RCAEvalXGBoostTests(unittest.TestCase):
                     "25",
                     "--max-depth",
                     "3",
-                    "--label-mode",
-                    "multiclass",
                 ]
             )
             results = trainer.train_pipeline(args)
             self.assertGreater(results["accuracy"], 0.85)
+            for key in ("accuracy", "precision", "recall", "f1_score", "tp", "tn", "fp", "fn"):
+                self.assertIn(key, results)
 
             for fname in (
                 "xgboost_rca_model.json",
@@ -157,11 +156,12 @@ class RCAEvalXGBoostTests(unittest.TestCase):
 
             manifest = json.loads((Path(out_dir) / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["framework"], "xgboost")
+            self.assertEqual(manifest["classes"], ["0", "1"])
 
             pred = predictor_mod.XGBoostRCAPredictor(model_dir=out_dir)
             cpu_row = test_df[test_df["fault_type"] == "cpu"].iloc[-1].to_dict()
             out = pred.predict_feature_row(cpu_row)
-            self.assertEqual(out["predicted_fault_type"], "cpu")
+            self.assertEqual(out["predicted_fault_type"], "1")
             self.assertGreater(out["confidence"], 0.5)
 
     def test_binary_0_1_and_group_run_id_dataset(self):

@@ -13,7 +13,6 @@ from huggingface_hub import hf_hub_download
 
 HF_REPO_ID = "phamquiluan/RCAEval"
 
-# Core services in Online Boutique (RE1-OB) that expose container/service telemetry.
 ONLINE_BOUTIQUE_SERVICES: Tuple[str, ...] = (
     "adservice",
     "cartservice",
@@ -29,6 +28,27 @@ ONLINE_BOUTIQUE_SERVICES: Tuple[str, ...] = (
     "shippingservice",
 )
 
+INGRESS_SERVICE_CANDIDATES: Tuple[str, ...] = (
+    "frontend",
+    "front-end",
+    "ts-ui-dashboard",
+)
+
+KNOWN_METRIC_SUFFIXES: Tuple[str, ...] = (
+    "cpu",
+    "mem",
+    "latency",
+    "latency-50",
+    "latency-90",
+    "load",
+    "workload",
+    "error",
+    "diskio",
+    "socket",
+)
+
+EXCLUDED_SERVICES = {"PassthroughCluster", "frontend-external"}
+
 CANONICAL_METRICS: Tuple[str, ...] = (
     "cpu",
     "mem_mib",
@@ -38,7 +58,6 @@ CANONICAL_METRICS: Tuple[str, ...] = (
     "error_rate",
 )
 
-# Floor scales prevent near-zero baseline variance from exploding z-scores.
 METRIC_MIN_SCALES: Dict[str, float] = {
     "cpu": 1.0,
     "mem_mib": 1.0,
@@ -88,8 +107,7 @@ def select_cases(
         return subset.reset_index(drop=True)
 
     selected_parts = []
-    for _, grp in subset.groupby("fault", sort=True):
-        # Prefer distinct services first (repetition=1) before extra repetitions.
+    for _, grp in subset.groupby(["dataset", "fault"], sort=True):
         selected_parts.append(grp.head(cases_per_fault))
     return pd.concat(selected_parts, ignore_index=True)
 
@@ -125,15 +143,56 @@ def _pick_first_series(df: pd.DataFrame, candidates: Sequence[str], scale: float
     return np.zeros(len(df), dtype=np.float64)
 
 
+def discover_services(raw_df: pd.DataFrame) -> List[str]:
+    """Discover service names dynamically from an RCAEval metrics DataFrame (OB, TT, SS)."""
+    services = set()
+    for col in raw_df.columns:
+        if col == "time" or "_" not in col:
+            continue
+        svc, suffix = col.rsplit("_", 1)
+        if suffix in KNOWN_METRIC_SUFFIXES and svc and svc not in EXCLUDED_SERVICES:
+            services.add(svc)
+    return sorted(services) if services else list(ONLINE_BOUTIQUE_SERVICES)
+
+
+def infer_services_from_canonical(columns: Sequence[str]) -> List[str]:
+    """Recover the list of service names from canonical telemetry column names."""
+    services = [col[:-5] for col in columns if col.endswith("__cpu")]
+    return services if services else list(ONLINE_BOUTIQUE_SERVICES)
+
+
+def resolve_ingress_service(
+    services: Sequence[str],
+    canonical_df: Optional[pd.DataFrame] = None,
+) -> str:
+    """Resolve the ingress/frontend service name for OB, SS, or TT."""
+    for candidate in INGRESS_SERVICE_CANDIDATES:
+        if candidate in services:
+            return candidate
+    if canonical_df is not None and len(services) > 0:
+        best_svc = services[0]
+        best_load = -1.0
+        for svc in services:
+            col = f"{svc}__load_rps"
+            if col in canonical_df.columns:
+                mean_load = float(np.nanmean(canonical_df[col].to_numpy(dtype=np.float64)))
+                if mean_load > best_load:
+                    best_load = mean_load
+                    best_svc = svc
+        return best_svc
+    return services[0] if services else "frontend"
+
+
 def extract_canonical_telemetry(
     raw_df: pd.DataFrame,
-    services: Sequence[str] = ONLINE_BOUTIQUE_SERVICES,
+    services: Optional[Sequence[str]] = None,
 ) -> pd.DataFrame:
-    """Normalize schema differences across RCAEval collection batches into canonical metrics."""
+    """Normalize schema differences across RCAEval apps (OB, TT, SS) into canonical metrics."""
+    resolved_services = list(services) if services is not None else discover_services(raw_df)
     df = raw_df.sort_values("time").reset_index(drop=True).ffill().bfill().fillna(0.0)
     data: Dict[str, np.ndarray] = {"time": df["time"].to_numpy(dtype=np.int64)}
 
-    for svc in services:
+    for svc in resolved_services:
         data[f"{svc}__cpu"] = _pick_first_series(df, [f"{svc}_cpu"], scale=1.0)
         data[f"{svc}__mem_mib"] = _pick_first_series(df, [f"{svc}_mem"], scale=1.0 / BYTES_PER_MIB)
         data[f"{svc}__latency_ms"] = _pick_first_series(
@@ -153,19 +212,25 @@ def extract_canonical_telemetry(
         )
         data[f"{svc}__error_rate"] = _pick_first_series(df, [f"{svc}_error"], scale=1.0)
 
-    # Also capture external ingress errors if emitted under frontend-external_error.
-    ext_err = _pick_first_series(df, ["frontend-external_error"], scale=1.0)
-    data["frontend__error_rate"] = np.maximum(data["frontend__error_rate"], ext_err)
+    if "frontend-external_error" in df.columns:
+        ext_err = _pick_first_series(df, ["frontend-external_error"], scale=1.0)
+        ingress_svc = resolve_ingress_service(resolved_services)
+        err_key = f"{ingress_svc}__error_rate"
+        if err_key in data:
+            data[err_key] = np.maximum(data[err_key], ext_err)
     return pd.DataFrame(data)
 
 
 def compute_baseline_stats(
     canonical_df: pd.DataFrame,
     inject_time: int,
-    services: Sequence[str] = ONLINE_BOUTIQUE_SERVICES,
+    services: Optional[Sequence[str]] = None,
     max_baseline_rows: int = 120,
 ) -> Dict[str, Dict[str, float]]:
     """Compute per-service healthy baseline mean and std strictly from pre-injection prefix."""
+    resolved_services = (
+        list(services) if services is not None else infer_services_from_canonical(list(canonical_df.columns))
+    )
     normal_df = canonical_df[canonical_df["time"] < inject_time]
     if normal_df.empty:
         normal_df = canonical_df.iloc[: max(1, min(60, len(canonical_df) // 4))]
@@ -173,7 +238,7 @@ def compute_baseline_stats(
         normal_df = normal_df.iloc[:max_baseline_rows]
 
     stats: Dict[str, Dict[str, float]] = {}
-    for svc in services:
+    for svc in resolved_services:
         for metric in CANONICAL_METRICS:
             col = f"{svc}__{metric}"
             vals = normal_df[col].to_numpy(dtype=np.float64)
@@ -196,12 +261,15 @@ def _safe_quantile_top(arr: np.ndarray, k: int = 2) -> np.ndarray:
 def engineer_rca_features(
     canonical_df: pd.DataFrame,
     baseline_stats: Dict[str, Dict[str, float]],
-    services: Sequence[str] = ONLINE_BOUTIQUE_SERVICES,
+    services: Optional[Sequence[str]] = None,
     rolling_window: int = 10,
 ) -> pd.DataFrame:
     """Build service-agnostic and ingress anomaly features from canonical telemetry."""
+    resolved_services = (
+        list(services) if services is not None else infer_services_from_canonical(list(canonical_df.columns))
+    )
     n = len(canonical_df)
-    n_svc = len(services)
+    n_svc = len(resolved_services)
 
     cpu_raw = np.zeros((n, n_svc), dtype=np.float64)
     cpu_z = np.zeros((n, n_svc), dtype=np.float64)
@@ -226,7 +294,7 @@ def engineer_rca_features(
     err_raw = np.zeros((n, n_svc), dtype=np.float64)
     err_z = np.zeros((n, n_svc), dtype=np.float64)
 
-    for idx, svc in enumerate(services):
+    for idx, svc in enumerate(resolved_services):
         cpu_col = f"{svc}__cpu"
         cpu_s = canonical_df[cpu_col].rolling(rolling_window, min_periods=1).mean()
         b_cpu = baseline_stats[cpu_col]
@@ -299,7 +367,8 @@ def engineer_rca_features(
         err_raw[:, idx] = err_vals
         err_z[:, idx] = np.clip((err_vals - b_err["mean"]) / b_err["std"], -20.0, 50.0)
 
-    frontend_idx = services.index("frontend") if "frontend" in services else 0
+    ingress_svc = resolve_ingress_service(resolved_services, canonical_df)
+    frontend_idx = resolved_services.index(ingress_svc)
 
     max_cpu_z = np.max(cpu_z, axis=1)
     max_mem_z = np.max(mem_z, axis=1)
@@ -308,7 +377,6 @@ def engineer_rca_features(
 
     features = pd.DataFrame(
         {
-            # CPU anomaly signals
             "max_cpu_pct": np.max(cpu_raw, axis=1),
             "mean_cpu_pct": np.mean(cpu_raw, axis=1),
             "max_cpu_z": max_cpu_z,
@@ -316,7 +384,6 @@ def engineer_rca_features(
             "mean_cpu_z": np.mean(cpu_z, axis=1),
             "max_cpu_ratio": np.max(cpu_ratio, axis=1),
             "n_svc_cpu_z_gt3": np.sum(cpu_z > 3.0, axis=1).astype(np.float64),
-            # Memory anomaly signals
             "max_mem_delta_mib": np.max(mem_delta, axis=1),
             "mean_mem_delta_mib": np.mean(mem_delta, axis=1),
             "max_mem_z": max_mem_z,
@@ -325,7 +392,6 @@ def engineer_rca_features(
             "max_mem_ratio": np.max(mem_ratio, axis=1),
             "max_mem_growth_mib": np.max(mem_growth, axis=1),
             "n_svc_mem_z_gt3": np.sum(mem_z > 3.0, axis=1).astype(np.float64),
-            # Latency anomaly signals
             "max_lat_ms": np.max(lat_raw, axis=1),
             "mean_lat_ms": np.mean(lat_raw, axis=1),
             "max_lat_z": max_lat_z,
@@ -336,7 +402,6 @@ def engineer_rca_features(
             "max_lat_tail_vs_base": np.max(lat_tail_vs_base, axis=1),
             "max_lat_jitter_ms": np.max(lat_jitter, axis=1),
             "n_svc_lat_z_gt3": np.sum(lat_z > 3.0, axis=1).astype(np.float64),
-            # Load & Error signals
             "max_load_ratio": np.max(load_ratio, axis=1),
             "min_load_ratio": np.min(load_ratio, axis=1),
             "max_load_drop_ratio": np.max(load_drop_ratio, axis=1),
@@ -345,14 +410,12 @@ def engineer_rca_features(
             "sum_error_rate": sum_err,
             "max_error_z": np.max(err_z, axis=1),
             "n_svc_with_errors": np.sum(err_raw > 1e-4, axis=1).astype(np.float64),
-            # Ingress (frontend) signals
             "frontend_cpu_z": cpu_z[:, frontend_idx],
             "frontend_mem_z": mem_z[:, frontend_idx],
             "frontend_lat_ms": lat_raw[:, frontend_idx],
             "frontend_lat_z": lat_z[:, frontend_idx],
             "frontend_load_ratio": load_ratio[:, frontend_idx],
             "frontend_error_rate": err_raw[:, frontend_idx],
-            # Cross-metric ratios to separate cpu vs mem vs delay vs loss vs disk
             "cpu_to_mem_z_ratio": np.clip((np.maximum(max_cpu_z, 0.0) + 0.1) / (np.maximum(max_mem_z, 0.0) + 0.1), 0.0, 100.0),
             "lat_to_cpu_z_ratio": np.clip((np.maximum(max_lat_z, 0.0) + 0.1) / (np.maximum(max_cpu_z, 0.0) + 0.1), 0.0, 100.0),
             "lat_to_mem_z_ratio": np.clip((np.maximum(max_lat_z, 0.0) + 0.1) / (np.maximum(max_mem_z, 0.0) + 0.1), 0.0, 100.0),
@@ -366,12 +429,15 @@ def engineer_rca_features(
 def rank_anomalous_services(
     canonical_row: pd.Series,
     baseline_stats: Dict[str, Dict[str, float]],
-    services: Sequence[str] = ONLINE_BOUTIQUE_SERVICES,
+    services: Optional[Sequence[str]] = None,
     top_k: int = 3,
 ) -> List[Dict[str, float | str]]:
     """Rank services by maximum positive baseline z-score for localization evidence."""
+    resolved_services = (
+        list(services) if services is not None else infer_services_from_canonical(list(canonical_row.index))
+    )
     scores = []
-    for svc in services:
+    for svc in resolved_services:
         best_metric = "cpu"
         best_z = -999.0
         for metric in ("cpu", "mem_mib", "latency_ms", "error_rate"):
@@ -408,9 +474,9 @@ def build_rcaeval_dataset(
     output_csv: str = "ml/data/rcaeval_re1_ob_sample.csv",
     skip_post_inject_sec: int = 5,
     rolling_window: int = 10,
-    label_mode: str = "binary",
+    balance_classes: bool = True,
 ) -> Tuple[pd.DataFrame, Dict[str, Dict[str, float]]]:
-    """Download selected RCAEval cases, engineer features, and export a balanced CSV."""
+    """Download selected RCAEval cases, engineer features, and export a binary (0/1) CSV."""
     cases_df = ensure_cases_index(data_dir=data_dir)
     selected = select_cases(cases_df, dataset=dataset, cases_per_fault=cases_per_fault)
     n_cases = len(selected)
@@ -431,32 +497,27 @@ def build_rcaeval_dataset(
         with open(inject_path, "r", encoding="utf-8") as f:
             inject_time = int(f.read().strip())
 
-        canonical_df = extract_canonical_telemetry(raw_df)
-        baseline_stats = compute_baseline_stats(canonical_df, inject_time)
+        services = discover_services(raw_df)
+        canonical_df = extract_canonical_telemetry(raw_df, services=services)
+        baseline_stats = compute_baseline_stats(canonical_df, inject_time, services=services)
         baseline_snapshots.append(baseline_stats)
 
         feat_df = engineer_rca_features(
             canonical_df,
             baseline_stats,
+            services=services,
             rolling_window=rolling_window,
         )
 
-        # Label rows: binary mode uses 0 (normal) / 1 (fault) for XGBoost;
-        # multiclass mode keeps "normal" and the specific fault name.
         times = canonical_df["time"].to_numpy()
         feat_df["case_id"] = case_name
         feat_df["dataset"] = case_dataset
         feat_df["time"] = times
         feat_df["root_cause_service"] = root_svc
         feat_df["injected_fault"] = fault_type
-        if label_mode == "binary":
-            feat_df["fault_type"] = np.where(times < inject_time, 0, 1).astype(int)
-            is_normal = feat_df["fault_type"] == 0
-        else:
-            feat_df["fault_type"] = np.where(times < inject_time, "normal", fault_type)
-            is_normal = feat_df["fault_type"] == "normal"
+        feat_df["fault_type"] = np.where(times < inject_time, 0, 1).astype(int)
+        is_normal = feat_df["fault_type"] == 0
 
-        # Exclude transient first few seconds right at injection boundary to keep labels clean.
         valid_mask = (times < inject_time) | (times >= inject_time + skip_post_inject_sec)
         feat_df = feat_df[valid_mask]
         is_normal = is_normal[valid_mask]
@@ -469,21 +530,34 @@ def build_rcaeval_dataset(
                 feat_df[~is_normal], per_case_cap - (per_case_cap // 2)
             )
             feat_df = pd.concat([norm_part, fault_part], ignore_index=True)
+        elif balance_classes:
+            norm_df = feat_df[is_normal]
+            fault_df = feat_df[~is_normal]
+            min_len = min(len(norm_df), len(fault_df))
+            if min_len > 0 and len(norm_df) != len(fault_df):
+                norm_df = _evenly_spaced_sample(norm_df, min_len)
+                fault_df = _evenly_spaced_sample(fault_df, min_len)
+                feat_df = pd.concat([norm_df, fault_df], ignore_index=True)
 
         frames.append(feat_df)
-        print(f"    + {case_name:32s} -> {len(feat_df):4d} rows (service={root_svc}, fault={fault_type})")
+        print(
+            f"    + {case_name:32s} -> {len(feat_df):4d} rows "
+            f"(dataset={case_dataset}, services={len(services)}, root={root_svc}, fault={fault_type})"
+        )
 
     full_df = pd.concat(frames, ignore_index=True)
     os.makedirs(os.path.dirname(os.path.abspath(output_csv)), exist_ok=True)
     full_df.to_csv(output_csv, index=False)
 
-    # Compute median healthy baseline across selected cases as default single-row fallback.
     default_baselines: Dict[str, Dict[str, float]] = {}
     if baseline_snapshots:
-        for col in baseline_snapshots[0]:
+        all_cols = sorted({col for snap in baseline_snapshots for col in snap})
+        for col in all_cols:
+            means = [snap[col]["mean"] for snap in baseline_snapshots if col in snap]
+            stds = [snap[col]["std"] for snap in baseline_snapshots if col in snap]
             default_baselines[col] = {
-                "mean": float(np.median([b[col]["mean"] for b in baseline_snapshots])),
-                "std": float(np.median([b[col]["std"] for b in baseline_snapshots])),
+                "mean": float(np.median(means)),
+                "std": float(np.median(stds)),
             }
 
     baseline_path = os.path.splitext(output_csv)[0] + "_baselines.json"
@@ -503,10 +577,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--data-dir", default="ml/data/rcaeval", help="Cache directory for parquet files")
     parser.add_argument("--output", default="ml/data/rcaeval_re1_ob_sample.csv", help="Output CSV path")
     parser.add_argument(
-        "--label-mode",
-        choices=("binary", "multiclass"),
-        default="binary",
-        help="Label format: binary (0=normal, 1=fault) or multiclass (fault names)",
+        "--no-balance",
+        action="store_true",
+        help="Disable per-case 1:1 normal/fault balancing when --max-samples is 0",
     )
     return parser.parse_args(argv)
 
@@ -519,7 +592,7 @@ def main() -> None:
         max_samples=args.max_samples,
         data_dir=args.data_dir,
         output_csv=args.output,
-        label_mode=args.label_mode,
+        balance_classes=not args.no_balance,
     )
     print("\nClass distribution:")
     print(df["fault_type"].value_counts().to_string())
