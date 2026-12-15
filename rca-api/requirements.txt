@@ -1,0 +1,21 @@
+# RCA API dependencies (Phước Thọ — MLOps / RCA API)
+
+# Web server
+fastapi
+uvicorn[standard]
+prometheus-client
+pydantic>=2.0.0
+
+# Needed to load and run the XGBoost model from ml/models/xgboost/.
+# Keep xgboost on the version the model was trained with (see manifest.json).
+# xgboost-cpu is the same library without the GPU (NCCL) part: the image drops
+# from 1.3 GB to under 800 MB. macOS wheels of xgboost are CPU-only already.
+xgboost-cpu==3.4.1; sys_platform != "darwin"
+xgboost==3.4.1; sys_platform == "darwin"
+scikit-learn>=1.4.0  # XGBClassifier is xgboost's scikit-learn wrapper
+pandas>=2.0.0
+numpy>=1.24.0
+
+# ml/src/rcaeval_loader.py imports huggingface_hub at module level (it also
+# downloads the RCAEval dataset). The API never downloads anything.
+huggingface-hub
