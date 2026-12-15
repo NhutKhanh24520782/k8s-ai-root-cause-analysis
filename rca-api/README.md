@@ -27,8 +27,8 @@ It reuses ML's inference code:
 | `tests/test_api.py` | API tests, run against the real exported model |
 | `Dockerfile` | Image definition; build it from the **repository root** |
 
-Kubernetes manifests: `kubernetes/base/rca-api/` (not enabled in the
-kustomization yet).
+Kubernetes manifests: `kubernetes/base/rca-api/` (enabled in
+`kubernetes/base/kustomization.yaml` and `kubernetes/overlays/{dev,staging,prod}/kustomization.yaml`).
 
 ## Endpoints
 

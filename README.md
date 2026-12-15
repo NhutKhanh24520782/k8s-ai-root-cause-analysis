@@ -94,7 +94,7 @@ Main operational flow:
 ├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
 ├── monitoring/               Prometheus, Grafana dashboards, and Helm values
 ├── ml/                       Datasets, notebooks, feature engineering, and model training
-├── rca-api/                  Pydantic schemas, predictor contract, and planned FastAPI service
+├── rca-api/                  FastAPI RCA service, Dockerfile, Pydantic schemas, and inference wrapper
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
@@ -278,7 +278,9 @@ Install ArgoCD:
 ```bash
 kubectl create namespace argocd
 kubectl apply -n argocd \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+  --server-side \
+  --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
 
 kubectl apply -f argocd/apps/app-of-apps.yaml
 ```
@@ -416,7 +418,7 @@ kubectl get pods,svc -n microservices-dev
 | ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
 | Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
-| FastAPI RCA API | Not implemented; schemas and Kubernetes manifests exist |
+| FastAPI RCA API | Implemented (`main.py`, `Dockerfile`, `requirements.txt`) and enabled in Kustomize base & overlays (requires `rca-api` ECR repo & image push) |
 | Slack alert integration | Not implemented |
 | Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
 | Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
@@ -430,7 +432,7 @@ kubectl get pods,svc -n microservices-dev
 - Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
 - Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
 - GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
-- The RCA API directory contains Pydantic schemas and the ML predictor wrapper, plus optional Kubernetes manifests, but no FastAPI application, Dockerfile, requirements file, or deployed API implementation exists.
+- The `rca-api/` directory now implements the FastAPI service (`main.py` with `/health`, `/predict`, `/metrics`), `Dockerfile` (baking `ml/models/xgboost/`), and `requirements.txt`, and is enabled in `kubernetes/base/kustomization.yaml` and `kubernetes/overlays/{dev,staging,prod}/kustomization.yaml` (ensure the `rca-api` ECR repository exists and the image is pushed before Argo CD syncs).
 - The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
 - The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
 

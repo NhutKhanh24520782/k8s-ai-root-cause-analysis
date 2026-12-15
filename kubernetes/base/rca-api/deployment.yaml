@@ -1,3 +1,10 @@
+# RCA API — FastAPI service that serves the XGBoost fault predictions (rca-api/).
+#
+# The model is baked into the image (see rca-api/Dockerfile), so there is no
+# volume to mount: a new model means a new image tag.
+#
+# Not enabled yet: uncomment rca-api in kubernetes/base/kustomization.yaml and
+# in the overlays once CI builds and pushes the rca-api image to ECR.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,41 +27,35 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: "/metrics"
-        prometheus.io/port: "8080"
+        prometheus.io/port: "8000"
     spec:
       containers:
         - name: rca-api
+          # Replaced per environment by the "images" list of each overlay.
           image: rca-api:latest
           imagePullPolicy: Always
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8000
               protocol: TCP
-          env:
-            - name: PORT
-              value: "8080"
-            - name: HOST
-              value: "0.0.0.0"
-            - name: MODEL_DIR
-              value: "/app/ml/models"
-            - name: CONFIDENCE_THRESHOLD
-              value: "0.65"
-            - name: BUFFER_SIZE
-              value: "20"
+          # MODEL_DIR and ML_SRC_DIR are already set in the image.
+          # The pod only receives traffic once /health answers, i.e. once the
+          # model has been loaded.
           readinessProbe:
             httpGet:
               path: /health
               port: http
-            initialDelaySeconds: 10
+            initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+          # Restart the container if /health stops answering.
           livenessProbe:
             httpGet:
               path: /health
               port: http
-            initialDelaySeconds: 15
-            periodSeconds: 15
+            initialDelaySeconds: 20
+            periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
           resources:
@@ -64,4 +65,3 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-

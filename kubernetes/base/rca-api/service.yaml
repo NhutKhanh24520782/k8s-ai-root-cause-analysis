@@ -8,12 +8,11 @@ metadata:
     app.kubernetes.io/name: rca-api
     app.kubernetes.io/part-of: ai-rca
 spec:
+  type: ClusterIP
   selector:
     app: rca-api
   ports:
     - name: http
-      port: 8080
+      port: 8000
       targetPort: http
       protocol: TCP
-  type: ClusterIP
-

@@ -28,8 +28,8 @@ resources:
   - shipping-service/deployment.yaml
   - shipping-service/service.yaml
 
-  # - rca-api/deployment.yaml
-  # - rca-api/service.yaml
+  - rca-api/deployment.yaml
+  - rca-api/service.yaml
 
 commonLabels:
   app.kubernetes.io/managed-by: argocd
