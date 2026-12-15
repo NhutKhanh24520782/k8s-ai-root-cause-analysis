@@ -1,0 +1,21 @@
+{
+  "created_at_utc": "2026-12-15T10:36:50.713639+00:00",
+  "framework": "xgboost",
+  "xgboost_version": "3.4.1",
+  "dataset_source": "phamquiluan/RCAEval (train=RE1-SS,RE1-TT,RE2-SS,RE2-TT)",
+  "target": "fault_type",
+  "classes": [
+    "0",
+    "1"
+  ],
+  "n_features": 43,
+  "artifacts": {
+    "native_json": "xgboost_rca_model.json",
+    "native_ubj": "xgboost_rca_model.ubj",
+    "python_bundle": "rca_xgboost_bundle.joblib",
+    "labels": "label_encoder.json",
+    "features": "feature_names.json",
+    "baselines": "default_baselines.json",
+    "train_metadata": "train_metadata.json"
+  }
+}

@@ -1,0 +1,1599 @@
+{
+  "n_runs": 10,
+  "aggregate": {
+    "accuracy": {
+      "mean": 0.9379,
+      "std": 0.0057,
+      "min": 0.9274,
+      "max": 0.9476,
+      "median": 0.9368
+    },
+    "precision": {
+      "mean": 0.977,
+      "std": 0.0049,
+      "min": 0.9708,
+      "max": 0.9875,
+      "median": 0.9756
+    },
+    "recall": {
+      "mean": 0.8983,
+      "std": 0.0092,
+      "min": 0.8812,
+      "max": 0.9145,
+      "median": 0.8949
+    },
+    "f1_score": {
+      "mean": 0.936,
+      "std": 0.0055,
+      "min": 0.9238,
+      "max": 0.9445,
+      "median": 0.9368
+    }
+  },
+  "statistics_table": [
+    {
+      "Metric": "accuracy",
+      "Mean": 0.9379,
+      "Std": 0.0057,
+      "Min": 0.9274,
+      "Max": 0.9476,
+      "Median": 0.9368,
+      "Run_1": 0.94,
+      "Run_2": 0.9343,
+      "Run_3": 0.9274,
+      "Run_4": 0.9381,
+      "Run_5": 0.9426,
+      "Run_6": 0.9476,
+      "Run_7": 0.935,
+      "Run_8": 0.9356,
+      "Run_9": 0.9337,
+      "Run_10": 0.9451
+    },
+    {
+      "Metric": "precision",
+      "Mean": 0.977,
+      "Std": 0.0049,
+      "Min": 0.9708,
+      "Max": 0.9875,
+      "Median": 0.9756,
+      "Run_1": 0.9875,
+      "Run_2": 0.9746,
+      "Run_3": 0.9708,
+      "Run_4": 0.9748,
+      "Run_5": 0.9752,
+      "Run_6": 0.9765,
+      "Run_7": 0.9818,
+      "Run_8": 0.9815,
+      "Run_9": 0.971,
+      "Run_10": 0.9761
+    },
+    {
+      "Metric": "recall",
+      "Mean": 0.8983,
+      "Std": 0.0092,
+      "Min": 0.8812,
+      "Max": 0.9145,
+      "Median": 0.8949,
+      "Run_1": 0.8924,
+      "Run_2": 0.8954,
+      "Run_3": 0.8812,
+      "Run_4": 0.9031,
+      "Run_5": 0.9065,
+      "Run_6": 0.9145,
+      "Run_7": 0.8944,
+      "Run_8": 0.8942,
+      "Run_9": 0.8931,
+      "Run_10": 0.9084
+    },
+    {
+      "Metric": "f1_score",
+      "Mean": 0.936,
+      "Std": 0.0055,
+      "Min": 0.9238,
+      "Max": 0.9445,
+      "Median": 0.9368,
+      "Run_1": 0.9375,
+      "Run_2": 0.9333,
+      "Run_3": 0.9238,
+      "Run_4": 0.9376,
+      "Run_5": 0.9396,
+      "Run_6": 0.9445,
+      "Run_7": 0.9361,
+      "Run_8": 0.9358,
+      "Run_9": 0.9304,
+      "Run_10": 0.941
+    }
+  ],
+  "runs": [
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:35.882764+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.94,
+      "precision": 0.9875,
+      "recall": 0.8924,
+      "f1_score": 0.9375,
+      "tp": 713,
+      "tn": 776,
+      "fp": 9,
+      "fn": 86,
+      "confusion_matrix": [
+        [
+          776,
+          9
+        ],
+        [
+          86,
+          713
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 776,
+          "TN": 713,
+          "FP": 86,
+          "FN": 9
+        },
+        "1": {
+          "TP": 713,
+          "TN": 776,
+          "FP": 9,
+          "FN": 86
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.9002320185614849,
+          "recall": 0.9885350318471338,
+          "f1-score": 0.9423193685488768,
+          "support": 785.0
+        },
+        "1": {
+          "precision": 0.9875346260387812,
+          "recall": 0.8923654568210263,
+          "f1-score": 0.9375410913872453,
+          "support": 799.0
+        },
+        "accuracy": 0.9400252525252525,
+        "macro avg": {
+          "precision": 0.943883322300133,
+          "recall": 0.9404502443340801,
+          "f1-score": 0.939930229968061,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9442691292776211,
+          "recall": 0.9400252525252525,
+          "f1-score": 0.9399091138442407,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_1"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:36.421064+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9343,
+      "precision": 0.9746,
+      "recall": 0.8954,
+      "f1_score": 0.9333,
+      "tp": 728,
+      "tn": 752,
+      "fp": 19,
+      "fn": 85,
+      "confusion_matrix": [
+        [
+          752,
+          19
+        ],
+        [
+          85,
+          728
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 752,
+          "TN": 728,
+          "FP": 85,
+          "FN": 19
+        },
+        "1": {
+          "TP": 728,
+          "TN": 752,
+          "FP": 19,
+          "FN": 85
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.8984468339307049,
+          "recall": 0.9753566796368353,
+          "f1-score": 0.9353233830845771,
+          "support": 771.0
+        },
+        "1": {
+          "precision": 0.9745649263721553,
+          "recall": 0.8954489544895449,
+          "f1-score": 0.9333333333333333,
+          "support": 813.0
+        },
+        "accuracy": 0.9343434343434344,
+        "macro avg": {
+          "precision": 0.9365058801514301,
+          "recall": 0.9354028170631901,
+          "f1-score": 0.9343283582089552,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9375150215284948,
+          "recall": 0.9343434343434344,
+          "f1-score": 0.9343019749736167,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_2"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:36.987453+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9274,
+      "precision": 0.9708,
+      "recall": 0.8812,
+      "f1_score": 0.9238,
+      "tp": 697,
+      "tn": 772,
+      "fp": 21,
+      "fn": 94,
+      "confusion_matrix": [
+        [
+          772,
+          21
+        ],
+        [
+          94,
+          697
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 772,
+          "TN": 697,
+          "FP": 94,
+          "FN": 21
+        },
+        "1": {
+          "TP": 697,
+          "TN": 772,
+          "FP": 21,
+          "FN": 94
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.8914549653579676,
+          "recall": 0.9735182849936949,
+          "f1-score": 0.9306811332127788,
+          "support": 793.0
+        },
+        "1": {
+          "precision": 0.9707520891364902,
+          "recall": 0.8811630847029077,
+          "f1-score": 0.923790589794566,
+          "support": 791.0
+        },
+        "accuracy": 0.92739898989899,
+        "macro avg": {
+          "precision": 0.931103527247229,
+          "recall": 0.9273406848483012,
+          "f1-score": 0.9272358615036724,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9310534659317122,
+          "recall": 0.92739898989899,
+          "f1-score": 0.9272402115942141,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_3"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:37.594506+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9381,
+      "precision": 0.9748,
+      "recall": 0.9031,
+      "f1_score": 0.9376,
+      "tp": 736,
+      "tn": 750,
+      "fp": 19,
+      "fn": 79,
+      "confusion_matrix": [
+        [
+          750,
+          19
+        ],
+        [
+          79,
+          736
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 750,
+          "TN": 736,
+          "FP": 79,
+          "FN": 19
+        },
+        "1": {
+          "TP": 736,
+          "TN": 750,
+          "FP": 19,
+          "FN": 79
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.9047044632086851,
+          "recall": 0.9752925877763329,
+          "f1-score": 0.9386733416770964,
+          "support": 769.0
+        },
+        "1": {
+          "precision": 0.9748344370860927,
+          "recall": 0.9030674846625767,
+          "f1-score": 0.9375796178343949,
+          "support": 815.0
+        },
+        "accuracy": 0.9381313131313131,
+        "macro avg": {
+          "precision": 0.939769450147389,
+          "recall": 0.9391800362194548,
+          "f1-score": 0.9381264797557456,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9407877515357604,
+          "recall": 0.9381313131313131,
+          "f1-score": 0.9381105986645953,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_4"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:38.123089+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9426,
+      "precision": 0.9752,
+      "recall": 0.9065,
+      "f1_score": 0.9396,
+      "tp": 708,
+      "tn": 785,
+      "fp": 18,
+      "fn": 73,
+      "confusion_matrix": [
+        [
+          785,
+          18
+        ],
+        [
+          73,
+          708
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 785,
+          "TN": 708,
+          "FP": 73,
+          "FN": 18
+        },
+        "1": {
+          "TP": 708,
+          "TN": 785,
+          "FP": 18,
+          "FN": 73
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.914918414918415,
+          "recall": 0.9775840597758406,
+          "f1-score": 0.9452137266706803,
+          "support": 803.0
+        },
+        "1": {
+          "precision": 0.9752066115702479,
+          "recall": 0.9065300896286812,
+          "f1-score": 0.9396151293961513,
+          "support": 781.0
+        },
+        "accuracy": 0.9425505050505051,
+        "macro avg": {
+          "precision": 0.9450625132443314,
+          "recall": 0.942057074702261,
+          "f1-score": 0.9424144280334158,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.944643845212027,
+          "recall": 0.9425505050505051,
+          "f1-score": 0.9424533071811556,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_5"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:38.639504+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9476,
+      "precision": 0.9765,
+      "recall": 0.9145,
+      "f1_score": 0.9445,
+      "tp": 706,
+      "tn": 795,
+      "fp": 17,
+      "fn": 66,
+      "confusion_matrix": [
+        [
+          795,
+          17
+        ],
+        [
+          66,
+          706
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 795,
+          "TN": 706,
+          "FP": 66,
+          "FN": 17
+        },
+        "1": {
+          "TP": 706,
+          "TN": 795,
+          "FP": 17,
+          "FN": 66
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.9233449477351916,
+          "recall": 0.979064039408867,
+          "f1-score": 0.9503885236102809,
+          "support": 812.0
+        },
+        "1": {
+          "precision": 0.9764868603042877,
+          "recall": 0.9145077720207254,
+          "f1-score": 0.9444816053511705,
+          "support": 772.0
+        },
+        "accuracy": 0.94760101010101,
+        "macro avg": {
+          "precision": 0.9499159040197396,
+          "recall": 0.9467859057147963,
+          "f1-score": 0.9474350644807257,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9492449202751805,
+          "recall": 0.94760101010101,
+          "f1-score": 0.9475096467819771,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_6"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:39.216952+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.935,
+      "precision": 0.9818,
+      "recall": 0.8944,
+      "f1_score": 0.9361,
+      "tp": 754,
+      "tn": 727,
+      "fp": 14,
+      "fn": 89,
+      "confusion_matrix": [
+        [
+          727,
+          14
+        ],
+        [
+          89,
+          754
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 727,
+          "TN": 754,
+          "FP": 89,
+          "FN": 14
+        },
+        "1": {
+          "TP": 754,
+          "TN": 727,
+          "FP": 14,
+          "FN": 89
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.8909313725490197,
+          "recall": 0.9811066126855601,
+          "f1-score": 0.9338471419396275,
+          "support": 741.0
+        },
+        "1": {
+          "precision": 0.9817708333333334,
+          "recall": 0.8944246737841044,
+          "f1-score": 0.936064556176288,
+          "support": 843.0
+        },
+        "accuracy": 0.9349747474747475,
+        "macro avg": {
+          "precision": 0.9363511029411765,
+          "recall": 0.9377656432348322,
+          "f1-score": 0.9349558490579577,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9392758583073381,
+          "recall": 0.9349747474747475,
+          "f1-score": 0.9350272430769411,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_7"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:39.789374+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9356,
+      "precision": 0.9815,
+      "recall": 0.8942,
+      "f1_score": 0.9358,
+      "tp": 744,
+      "tn": 738,
+      "fp": 14,
+      "fn": 88,
+      "confusion_matrix": [
+        [
+          738,
+          14
+        ],
+        [
+          88,
+          744
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 738,
+          "TN": 744,
+          "FP": 88,
+          "FN": 14
+        },
+        "1": {
+          "TP": 744,
+          "TN": 738,
+          "FP": 14,
+          "FN": 88
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.8934624697336562,
+          "recall": 0.9813829787234043,
+          "f1-score": 0.935361216730038,
+          "support": 752.0
+        },
+        "1": {
+          "precision": 0.9815303430079155,
+          "recall": 0.8942307692307693,
+          "f1-score": 0.9358490566037736,
+          "support": 832.0
+        },
+        "accuracy": 0.9356060606060606,
+        "macro avg": {
+          "precision": 0.9374964063707858,
+          "recall": 0.9378068739770868,
+          "f1-score": 0.9356051366669058,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9397203425645803,
+          "recall": 0.9356060606060606,
+          "f1-score": 0.9356174558556365,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_8"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:40.472677+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9337,
+      "precision": 0.971,
+      "recall": 0.8931,
+      "f1_score": 0.9304,
+      "tp": 702,
+      "tn": 777,
+      "fp": 21,
+      "fn": 84,
+      "confusion_matrix": [
+        [
+          777,
+          21
+        ],
+        [
+          84,
+          702
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 777,
+          "TN": 702,
+          "FP": 84,
+          "FN": 21
+        },
+        "1": {
+          "TP": 702,
+          "TN": 777,
+          "FP": 21,
+          "FN": 84
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.9024390243902439,
+          "recall": 0.9736842105263158,
+          "f1-score": 0.9367088607594937,
+          "support": 798.0
+        },
+        "1": {
+          "precision": 0.970954356846473,
+          "recall": 0.8931297709923665,
+          "f1-score": 0.9304174950298211,
+          "support": 786.0
+        },
+        "accuracy": 0.9337121212121212,
+        "macro avg": {
+          "precision": 0.9366966906183585,
+          "recall": 0.9334069907593412,
+          "f1-score": 0.9335631778946574,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9364371628439031,
+          "recall": 0.9337121212121212,
+          "f1-score": 0.9335870088254516,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_9"
+    },
+    {
+      "evaluated_at_utc": "2026-12-15T10:51:40.986100+00:00",
+      "model_dir": "ml/models/xgboost",
+      "train_dataset": "RE1-SS,RE1-TT,RE2-SS,RE2-TT",
+      "test_dataset": "RE1-OB,RE2-OB",
+      "n_test_rows": 1584,
+      "accuracy": 0.9451,
+      "precision": 0.9761,
+      "recall": 0.9084,
+      "f1_score": 0.941,
+      "tp": 694,
+      "tn": 803,
+      "fp": 17,
+      "fn": 70,
+      "confusion_matrix": [
+        [
+          803,
+          17
+        ],
+        [
+          70,
+          694
+        ]
+      ],
+      "per_class_tp_tn_fp_fn": {
+        "0": {
+          "TP": 803,
+          "TN": 694,
+          "FP": 70,
+          "FN": 17
+        },
+        "1": {
+          "TP": 694,
+          "TN": 803,
+          "FP": 17,
+          "FN": 70
+        }
+      },
+      "classification_report": {
+        "0": {
+          "precision": 0.9198167239404352,
+          "recall": 0.9792682926829268,
+          "f1-score": 0.9486119314825753,
+          "support": 820.0
+        },
+        "1": {
+          "precision": 0.9760900140646976,
+          "recall": 0.9083769633507853,
+          "f1-score": 0.9410169491525424,
+          "support": 764.0
+        },
+        "accuracy": 0.9450757575757576,
+        "macro avg": {
+          "precision": 0.9479533690025664,
+          "recall": 0.943822628016856,
+          "f1-score": 0.9448144403175589,
+          "support": 1584.0
+        },
+        "weighted avg": {
+          "precision": 0.9469586391266326,
+          "recall": 0.9450757575757576,
+          "f1-score": 0.944948695055716,
+          "support": 1584.0
+        }
+      },
+      "top_features": [
+        {
+          "feature": "mean_lat_z",
+          "importance": 0.335728
+        },
+        {
+          "feature": "max_lat_ratio",
+          "importance": 0.1858
+        },
+        {
+          "feature": "max_cpu_z",
+          "importance": 0.093974
+        },
+        {
+          "feature": "n_svc_mem_z_gt3",
+          "importance": 0.056062
+        },
+        {
+          "feature": "second_mem_z",
+          "importance": 0.029886
+        },
+        {
+          "feature": "second_lat_z",
+          "importance": 0.02873
+        },
+        {
+          "feature": "max_lat50_ratio",
+          "importance": 0.027046
+        },
+        {
+          "feature": "max_mem_ratio",
+          "importance": 0.02482
+        },
+        {
+          "feature": "max_cpu_pct",
+          "importance": 0.019237
+        },
+        {
+          "feature": "mean_mem_z",
+          "importance": 0.017077
+        },
+        {
+          "feature": "max_mem_z",
+          "importance": 0.0137
+        },
+        {
+          "feature": "frontend_lat_z",
+          "importance": 0.012471
+        },
+        {
+          "feature": "mean_mem_delta_mib",
+          "importance": 0.012266
+        },
+        {
+          "feature": "mean_cpu_pct",
+          "importance": 0.010505
+        },
+        {
+          "feature": "mean_cpu_z",
+          "importance": 0.009266
+        },
+        {
+          "feature": "lat_to_cpu_z_ratio",
+          "importance": 0.009192
+        },
+        {
+          "feature": "max_error_z",
+          "importance": 0.008931
+        },
+        {
+          "feature": "max_mem_delta_mib",
+          "importance": 0.008079
+        },
+        {
+          "feature": "n_svc_lat_z_gt3",
+          "importance": 0.007738
+        },
+        {
+          "feature": "frontend_lat_ms",
+          "importance": 0.0066
+        }
+      ],
+      "run_tag": "repeat_10"
+    }
+  ]
+}
