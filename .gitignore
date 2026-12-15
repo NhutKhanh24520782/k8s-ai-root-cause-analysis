@@ -93,8 +93,11 @@ dmypy.json
 # Local model artifacts — use MLflow or S3 instead
 ml/models/xgboost/*
 ml/models/evaluate/run*
+<<<<<<< HEAD
 ml/data/training_date.csv
 ml/data/evaluate_date.csv
+=======
+>>>>>>> 8b7971a (feat(ml):)
 
 # Large datasets — store in S3 or DVC (keep >100MB full CSV ignored for GitHub)
 ml/data/raw/
