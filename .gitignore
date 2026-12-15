@@ -91,14 +91,9 @@ dmypy.json
 # ML artifacts and large data files
 # -----------------------------------------------------------------------------
 # Local model artifacts — use MLflow or S3 instead
-ml/models/*
-!ml/models/xgboost_re1_re2/
-!ml/models/xgboost_re1_re2_v2/
-!ml/models/xgboost_group_v2/
-!ml/models/xgboost_tt_ss_to_ob_binary/
-ml/models/xgboost_tt_ss_to_ob_binary/predictions_test_rows.csv
-ml/models/xgboost_tt_ss_to_ob_binary/*.ubj
-ml/artifacts/
+ml/models/xgboost/*
+ml/models/evaluate/run*
+
 # Large datasets — store in S3 or DVC (keep >100MB full CSV ignored for GitHub)
 ml/data/raw/
 ml/data/processed/

@@ -1,13 +1,16 @@
 # Báo cáo Đánh giá Mô hình XGBoost RCA (Binary: Normal vs Fault)
 
 ## 1. Mục tiêu bài toán
+
 Phân loại nhị phân trạng thái hệ thống microservices từ dữ liệu telemetry (CPU, RAM, Latency, Load, Error Rate):
+
 - **`0` (Normal / Negative):** Hệ thống hoạt động bình thường (trước thời điểm tiêm lỗi).
 - **`1` (Fault / Positive):** Hệ thống đang gặp sự cố (sau thời điểm tiêm lỗi).
 
 ---
 
 ## 2. Dữ liệu sử dụng & Cân bằng (Nguồn: `phamquiluan/RCAEval`)
+
 Mô hình được huấn luyện chéo hệ thống (**cross-system**): chỉ học trên **Train Ticket (`TT`) + Sock Shop (`SS`)**, sau đó kiểm thử hoàn toàn độc lập trên **Online Boutique (`OB`)**.
 
 | Tập dữ liệu | Nguồn dataset | Số case | Tổng số dòng | Phân bố lớp `0` / `1` | Ghi chú |
@@ -43,6 +46,7 @@ Mô hình được huấn luyện chéo hệ thống (**cross-system**): chỉ h
 ---
 
 ## 4. Top 5 đặc trưng quan trọng nhất
+
 1. `mean_lat_z` (`0.3057`) — Độ lệch chuẩn trung bình của độ trễ (latency) toàn hệ thống
 2. `max_lat_ratio` (`0.1876`) — Tỷ lệ tăng độ trễ lớn nhất so với baseline
 3. `max_cpu_z` (`0.0867`) — Mức tăng bất thường CPU lớn nhất (z-score)
@@ -52,6 +56,7 @@ Mô hình được huấn luyện chéo hệ thống (**cross-system**): chỉ h
 ---
 
 ## 5. Hình ảnh trực quan kèm theo
+
 - `ml/models/xgboost_tt_ss_to_ob_binary/confusion_matrix.png`
 - `ml/models/xgboost_tt_ss_to_ob_binary/evaluation_metrics.png`
 - `ml/models/xgboost_tt_ss_to_ob_binary/feature_importance.png`

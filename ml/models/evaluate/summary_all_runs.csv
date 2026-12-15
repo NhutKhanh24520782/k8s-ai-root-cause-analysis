@@ -1,0 +1,11 @@
+run_tag,test_dataset,n_test_rows,accuracy,precision,recall,f1_score,tp,tn,fp,fn,output_dir
+repeat_1,"RE1-OB,RE2-OB",1584,0.94,0.9875,0.8924,0.9375,713,776,9,86,ml/models/evaluate/run_1
+repeat_2,"RE1-OB,RE2-OB",1584,0.9343,0.9746,0.8954,0.9333,728,752,19,85,ml/models/evaluate/run_2
+repeat_3,"RE1-OB,RE2-OB",1584,0.9274,0.9708,0.8812,0.9238,697,772,21,94,ml/models/evaluate/run_3
+repeat_4,"RE1-OB,RE2-OB",1584,0.9381,0.9748,0.9031,0.9376,736,750,19,79,ml/models/evaluate/run_4
+repeat_5,"RE1-OB,RE2-OB",1584,0.9426,0.9752,0.9065,0.9396,708,785,18,73,ml/models/evaluate/run_5
+repeat_6,"RE1-OB,RE2-OB",1584,0.9476,0.9765,0.9145,0.9445,706,795,17,66,ml/models/evaluate/run_6
+repeat_7,"RE1-OB,RE2-OB",1584,0.935,0.9818,0.8944,0.9361,754,727,14,89,ml/models/evaluate/run_7
+repeat_8,"RE1-OB,RE2-OB",1584,0.9356,0.9815,0.8942,0.9358,744,738,14,88,ml/models/evaluate/run_8
+repeat_9,"RE1-OB,RE2-OB",1584,0.9337,0.971,0.8931,0.9304,702,777,21,84,ml/models/evaluate/run_9
+repeat_10,"RE1-OB,RE2-OB",1584,0.9451,0.9761,0.9084,0.941,694,803,17,70,ml/models/evaluate/run_10

@@ -11,34 +11,39 @@ Thư mục này chứa toàn bộ mã nguồn tiền xử lý dữ liệu, huấ
 
 ```text
 ml/
-├── README.md                         # Tài liệu hướng dẫn này
-├── requirements.txt                  # Thư viện Python cần cài đặt
-├── Dockerfile.train                  # Dockerfile để chạy train trong container
-├── src/
-│   ├── rcaeval_loader.py             # Tải raw dataset từ HuggingFace, tự động nhận diện service (OB/TT/SS), tạo feature và đánh nhãn
-│   ├── train_xgboost.py              # Train mô hình XGBoost (TT + SS), test/đánh giá (OB), xuất báo cáo JSON + hình ảnh
-│   ├── predict_xgboost.py            # Load model đã train để chạy dự đoán kiểm thử trên CSV hoặc thư mục case parquet
-│   └── package_model.py              # Đồng bộ artifact sang rca-api/model/ và đóng gói file .tar.gz + SHA-256
-├── data/                             # (gitignored) Cache dữ liệu raw parquet và các file CSV đã xử lý
-│   ├── rcaeval/                      # Raw files tải từ HuggingFace (cases.parquet + các thư mục case)
-│   ├── rcaeval_train_tt_ss.csv       # Dataset train (Train Ticket + Sock Shop)
-│   └── rcaeval_test_ob.csv           # Dataset test (Online Boutique)
-├── models/                           # (gitignored) Thư mục lưu model, báo cáo đánh giá và ảnh biểu đồ
-│   └── xgboost_tt_ss_to_ob/
-│       ├── xgboost_rca_model.json    # Model XGBoost định dạng JSON (dùng cho API/inference)
-│       ├── xgboost_rca_model.ubj     # Model XGBoost định dạng nhị phân UBJ
-│       ├── rca_xgboost_bundle.joblib # Bundle Python đầy đủ (model + encoder + baselines)
-│       ├── label_encoder.json        # Danh sách tên lớp (labels)
-│       ├── feature_names.json        # Danh sách 43 feature đầu vào theo đúng thứ tự
-│       ├── default_baselines.json    # Giá trị baseline mặc định (mean/std)
-│       ├── manifest.json             # Metadata tổng hợp phiên bản, dataset và chỉ số chính
-│       ├── evaluation_report.json    # Báo cáo chi tiết: Accuracy, Precision, Recall, F1, Confusion Matrix, TP/TN/FP/FN
-│       ├── confusion_matrix.png      # Ảnh ma trận nhầm lẫn (Confusion Matrix)
-│       ├── evaluation_metrics.png    # Ảnh biểu đồ Accuracy / Precision / Recall / F1-score
-│       ├── feature_importance.png    # Ảnh top 15 feature quan trọng nhất
-│       ├── predictions_test_rows.csv # Kết quả dự đoán từng dòng trên tập test
-│       └── case_predictions_summary.csv # Tỷ lệ dự đoán đúng theo từng case lỗi
-└── artifacts/                        # (gitignored) File đóng gói .tar.gz và checksum .sha256
+├── BAO_CAO_DANH_GIA_BINARY.md              # Báo cáo đánh giá mô hình phân loại nhị phân (binary)
+├── README.md                               # Tài liệu hướng dẫn sử dụng thư mục ml
+├── data/                                   # Dữ liệu huấn luyện, đánh giá và các file baseline tương ứng
+│   ├── dataset_cleaned.csv                 # Tập dữ liệu đã được làm sạch / tiền xử lý
+│   ├── evaluate_data.csv                   # Tập dữ liệu dùng cho đánh giá mô hình
+│   ├── evaluate_data_baselines.json        # Giá trị baseline cho tập evaluate_data.csv
+│   ├── rcaeval_re1_ob_sample.csv           # Mẫu dữ liệu RCAEval RE1 trên service Online Boutique (OB)
+│   ├── rcaeval_re1_ob_sample_baselines.json# Giá trị baseline cho rcaeval_re1_ob_sample.csv
+│   ├── rcaeval_re1_re2_full_01_baselines.json# Giá trị baseline cho tập RE1/RE2 đầy đủ (01)
+│   ├── training_data.csv                   # Tập dữ liệu chính dùng để huấn luyện mô hình
+│   └── training_data_baselines.json        # Giá trị baseline cho training_data.csv
+├── models/                                 # Thư mục lưu kết quả đánh giá và artifact của mô hình
+│   ├── evaluate/                           # Kết quả tổng hợp và biểu đồ từ quá trình đánh giá đa lần chạy
+│   │   ├── metrics_statistics_table.csv    # Bảng thống kê các chỉ số đánh giá (CSV)
+│   │   ├── metrics_statistics_table.png    # Ảnh bảng thống kê các chỉ số đánh giá
+│   │   ├── multi_run_mean_std.png          # Biểu đồ trung bình và độ lệch chuẩn qua nhiều lần chạy
+│   │   ├── summary_all_runs.csv            # Tổng hợp kết quả tất cả các lần chạy (CSV)
+│   │   └── summary_all_runs.json           # Tổng hợp kết quả tất cả các lần chạy (JSON)
+│   └── xgboost/                            # Artifact và metadata của mô hình XGBoost
+│       ├── default_baselines.json          # Giá trị baseline mặc định
+│       ├── feature_names.json              # Danh sách tên các feature đầu vào theo đúng thứ tự
+│       ├── label_encoder.json              # Bảng ánh xạ nhãn / danh sách tên lớp (labels)
+│       ├── manifest.json                   # Metadata tổng hợp phiên bản, cấu hình và thông tin mô hình
+│       ├── rca_xgboost_bundle.joblib       # Bundle Python chứa mô hình và các thành phần đi kèm
+│       ├── train_metadata.json             # Metadata chi tiết của quá trình huấn luyện
+│       ├── xgboost_rca_model.json          # Model XGBoost định dạng JSON (dùng cho inference/API)
+│       └── xgboost_rca_model.ubj           # Model XGBoost định dạng nhị phân UBJ
+└── src/                                    # Mã nguồn xử lý dữ liệu, huấn luyện, đánh giá và dự đoán
+    ├── evaluate_model.py                   # Đánh giá mô hình qua nhiều lần chạy và xuất bảng/biểu đồ tổng hợp
+    ├── package_model.py                    # Đóng gói / đồng bộ artifact mô hình phục vụ triển khai
+    ├── predict_xgboost.py                  # Chạy dự đoán bằng mô hình XGBoost đã huấn luyện
+    ├── rcaeval_loader.py                   # Tải và tiền xử lý dữ liệu RCAEval, tạo feature và baseline
+    └── train_xgboost.py                    # Huấn luyện mô hình XGBoost và lưu artifact/metadata
 ```
 
 ---
@@ -104,7 +109,7 @@ python ml/src/rcaeval_loader.py \
   --cases-per-fault 0 \
   --max-samples 0 \
   --data-dir ml/data/rcaeval \
-  --output ml/data/rcaeval_train_tt_ss.csv
+  --output ml/data/training_data.csv
 ```
 
 > Dataset được gán nhãn **nhị phân** (`0 = normal`, `1 = fault`) và tự động cân bằng 1:1 giữa `0` và `1` trên từng case khi `--max-samples 0`.
@@ -117,21 +122,35 @@ python ml/src/rcaeval_loader.py \
   --cases-per-fault 0 \
   --max-samples 0 \
   --data-dir ml/data/rcaeval \
-  --output ml/data/rcaeval_test_ob.csv
+  --output ml/data/evaluate_data.csv
 ```
 
 *(Ngoài ra có thể test riêng từng bộ, ví dụ `--dataset RE2-TT` hoặc `--dataset RE2-SS`, script sẽ tự nhận diện đúng danh sách service của ứng dụng đó.)*
 
 ### Bước 3 — Train model trên TT + SS và test/đánh giá trên OB
 
+**Training:**
+
 ```bash
 python ml/src/train_xgboost.py \
-  --data ml/data/rcaeval_train_tt_ss.csv \
-  --test-data ml/data/rcaeval_test_ob.csv \
-  --output-dir ml/models/xgboost_tt_ss_to_ob_binary
+  --data ml/data/training_data.csv \
+  --dataset RE1-TT,RE1-SS,RE2-TT,RE2-SS \
+  --output-dir ml/models/xgboost
 ```
 
-Sau khi chạy xong, kiểm tra các file kết quả trong `ml/models/xgboost_tt_ss_to_ob_binary/`:
+**Evaluate multi-time:**
+
+```bash
+python ml/src/evaluate_model.py \
+  --model-dir ml/models/xgboost \
+  --test-data ml/data/rcaeval_test_ob.csv \
+  --test-dataset RE1-OB,RE2-OB \
+  --output-dir ml/models/evaluate \
+  --runs 10
+```
+
+Sau khi chạy xong, kiểm tra các file kết quả mặc định ở trong `ml/models/xgboost/`:
+
 - `evaluation_report.json`
 - `confusion_matrix.png`
 - `evaluation_metrics.png`
@@ -144,8 +163,8 @@ Chạy kiểm tra trên một số dòng của tập test OB:
 
 ```bash
 python ml/src/predict_xgboost.py \
-  --model-dir ml/models/xgboost_tt_ss_to_ob \
-  --csv ml/data/rcaeval_test_ob.csv
+  --model-dir ml/models/xgboost \
+  --csv ml/data/evaluate_datadate.csv
 ```
 
 Hoặc chạy dự đoán trực tiếp trên 1 thư mục case raw parquet (hỗ trợ cả OB, TT, SS):
@@ -172,7 +191,7 @@ python ml/src/package_model.py \
 ### `ml/src/rcaeval_loader.py`
 
 | Tham số | Mặc định | Ý nghĩa |
-|---------|----------|---------|
+| --------- | ---------- | --------- |
 | `--dataset` | `RE1-OB` | Tên bộ dữ liệu RCAEval muốn tải. Có thể truyền 1 bộ (vd: `RE2-TT`) hoặc nhiều bộ cách nhau dấu phẩy (vd: `RE1-TT,RE1-SS,RE2-TT,RE2-SS`). Hỗ trợ: `RE1-OB`, `RE1-SS`, `RE1-TT`, `RE2-OB`, `RE2-SS`, `RE2-TT`, `RE3-OB`, `RE3-SS`, `RE3-TT`. |
 | `--cases-per-fault` | `5` | Số case lấy cho **mỗi loại lỗi trong từng bộ dataset** (`0` = lấy toàn bộ). |
 | `--max-samples` | `2000` | Tổng số dòng dữ liệu xấp xỉ sau khi lấy mẫu đều (`0` = giữ toàn bộ dòng). |
@@ -183,7 +202,7 @@ python ml/src/package_model.py \
 ### `ml/src/train_xgboost.py`
 
 | Tham số | Mặc định | Ý nghĩa |
-|---------|----------|---------|
+| --------- | ---------- | --------- |
 | `--data` | `ml/data/rcaeval_train_tt_ss.csv` | Đường dẫn file CSV dùng để **train**. |
 | `--dataset` | `RE1-TT,RE1-SS,RE2-TT,RE2-SS` | Tên subset RCAEval dùng để tải nếu file `--data` chưa tồn tại (hoặc khi bật `--fetch`). |
 | `--test-data` | *(trống)* | Đường dẫn file CSV dùng riêng để **test** (vd: `ml/data/rcaeval_test_ob.csv`). Nếu để trống, script tự chia train/test theo `case_id` từ `--data`. |
@@ -202,7 +221,7 @@ python ml/src/package_model.py \
 ### `ml/src/predict_xgboost.py`
 
 | Tham số | Mặc định | Ý nghĩa |
-|---------|----------|---------|
+| --------- | ---------- | --------- |
 | `--model-dir` | `ml/models/xgboost` | Thư mục chứa artifact model đã train (`xgboost_rca_model.json`, `label_encoder.json`, `feature_names.json`). |
 | `--csv` | `ml/data/rcaeval_re1_ob_sample.csv` | File CSV để chạy kiểm thử dự đoán mẫu. |
 | `--case-dir` | `None` | Đường dẫn tới 1 thư mục case raw (chứa `metrics.parquet` và `inject_time.txt`) để chạy suy luận end-to-end. |
@@ -210,7 +229,7 @@ python ml/src/package_model.py \
 ### `ml/src/package_model.py`
 
 | Tham số | Mặc định | Ý nghĩa |
-|---------|----------|---------|
+| --------- | ---------- | --------- |
 | `--model-dir` | `ml/models/xgboost` | Thư mục model đầu vào. |
 | `--api-model-dir` | `rca-api/model` | Thư mục đích để copy các file suy luận cho API. |
 | `--archive-path` | `ml/artifacts/rca-xgboost-model.tar.gz` | Đường dẫn file nén `.tar.gz` đầu ra (tạo kèm file `.sha256`). |
@@ -220,7 +239,7 @@ python ml/src/package_model.py \
 ## 6. Các tiêu chí đánh giá mô hình
 
 | Metric | Ý nghĩa | Công dụng |
-|--------|---------|-----------|
+| -------- | --------- | ----------- |
 | **Accuracy** | Tỷ lệ dự đoán đúng trên tổng số mẫu | Đánh giá độ chính xác tổng thể |
 | **Precision** | Trong các mẫu dự đoán là một lớp, có bao nhiêu mẫu đúng | Hạn chế dự đoán nhầm (FP) |
 | **Recall** | Trong các mẫu thực sự thuộc một lớp, model tìm được bao nhiêu | Hạn chế bỏ sót (FN) |
@@ -230,7 +249,7 @@ python ml/src/package_model.py \
 ### Ý nghĩa TP / TN / FP / FN trong Confusion Matrix
 
 | Thành phần | Tên đầy đủ | Ý nghĩa |
-|------------|------------|---------|
+| ------------ | ------------ | --------- |
 | **TP** | True Positive | Thực tế Positive, dự đoán Positive → Đúng |
 | **TN** | True Negative | Thực tế Negative, dự đoán Negative → Đúng |
 | **FP** | False Positive | Thực tế Negative, dự đoán Positive → Sai |
