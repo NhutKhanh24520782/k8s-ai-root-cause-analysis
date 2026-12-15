@@ -4,12 +4,14 @@ FastAPI service that receives a window of Online Boutique metrics and says
 whether the cluster is in a fault state, and which services look responsible
 (phase B2, owner: Phước Thọ — TV4).
 
-It serves the XGBoost model handed over by ML (Đình Tân — TV3), trained on
-RCAEval RE1-OB + RE2-OB, and reuses ML's inference code:
+It serves the binary XGBoost model handed over by ML (`normal` / `fault`),
+trained on RCAEval Sock Shop + Train Ticket (RE1/RE2-SS, RE1/RE2-TT) and
+evaluated on Online Boutique (10 runs: accuracy 0.938 ± 0.006, F1 0.936).
+It reuses ML's inference code:
 
 | From ML | Used for |
 |---|---|
-| `ml/models/xgboost_re1_re2/` | The exported model (`xgboost_rca_model.json`, `label_encoder.json`, `feature_names.json`) |
+| `ml/models/xgboost/` | The exported model (`xgboost_rca_model.json`, `label_encoder.json`, `feature_names.json`, `manifest.json`) |
 | `ml/src/predict_xgboost.py` | `XGBoostRCAPredictor`: loads the model, predicts from the 43 features |
 | `ml/src/rcaeval_loader.py` | Raw metrics → baseline → 43 features, and ranking of anomalous services |
 
@@ -32,7 +34,7 @@ kustomization yet).
 
 | Method | Path | Returns |
 |---|---|---|
-| `GET` | `/health` | `{"status": "ok", "model_version": "xgboost_re1_re2"}` |
+| `GET` | `/health` | `{"status": "ok", "model_version": "2026-12-15T10:36:50.713639+00:00"}` |
 | `POST` | `/predict` | `normal` / `fault`, probabilities, top 3 suspected services |
 | `GET` | `/metrics` | Prometheus metrics of the API itself |
 
@@ -58,13 +60,12 @@ the request is a list of samples, not a single snapshot:
   all earlier than `samples` (the first 120 are used; send at least 60), e.g.
   the 10 minutes before the alert fired.
 - Why the baseline is required: the model's features are z-scores against a
-  healthy baseline. The baseline shipped with the model
-  (`default_baselines.json`) comes from the RCAEval cluster; with it, healthy
-  windows — even ones at RCAEval's own average values — came back as `fault`
-  in most tries. With a baseline from the same cluster, synthetic windows like
-  the ones in the tests (30 random seeds) gave 30/30 healthy windows `normal`
-  and 29/30 CPU spikes `fault`, always on the right service.
-- Metric names are the RCAEval columns: `<service>_<metric>`.
+  healthy baseline of the same cluster. The baseline shipped with the model
+  (`default_baselines.json`) only covers the Sock Shop / Train Ticket services
+  it was trained on, so it cannot describe our cluster.
+- Metric names are the RCAEval columns: `<service>_<metric>`. Any service name
+  works (`cartservice`, `cart-service`, …): the features are max / mean over
+  services, plus the ingress service, which should be called `frontend`.
 
 | Metric | Unit |
 |---|---|
@@ -74,26 +75,25 @@ the request is a list of samples, not a single snapshot:
 | `load` | requests / second |
 | `error` | error rate, as in RCAEval |
 
-Services: `adservice`, `cartservice`, `checkoutservice`, `currencyservice`,
-`emailservice`, `frontend`, `main`, `paymentservice`, `productcatalogservice`,
-`recommendationservice`, `redis`, `shippingservice`. A metric that is never
-sent counts as 0. A missing baseline, an unknown name, two samples with the
-same time, or a baseline that is not before the window returns `422`.
+Also accepted: `latency-90`, `workload`, `diskio`, `socket`. Send the same
+metrics in every sample. A missing baseline, a name without a known metric
+suffix, a request without metrics, two samples with the same time, or a
+baseline that is not before the window returns `422`.
 
 Response:
 
 ```json
 {
   "predicted_label": "fault",
-  "confidence": 0.9855,
-  "fault_probability": 0.9855,
+  "confidence": 0.9612,
+  "fault_probability": 0.9612,
   "suspected_services": [
     {"service": "cartservice", "anomaly_z": 80.132, "primary_metric": "cpu"},
     {"service": "recommendationservice", "anomaly_z": 2.561, "primary_metric": "latency_ms"},
     {"service": "paymentservice", "anomaly_z": 1.403, "primary_metric": "latency_ms"}
   ],
   "timestamp": 1733900619,
-  "model_version": "xgboost_re1_re2"
+  "model_version": "2026-12-15T10:36:50.713639+00:00"
 }
 ```
 
@@ -101,6 +101,11 @@ Response:
 `suspected_services` is a z-score ranking against the baseline, computed by
 ML's `rank_anomalous_services`, not by the model. (Response above: CPU of
 `cartservice` at 90% for 20 s, from the tests.)
+
+Behaviour on synthetic windows like the tests' (30 random seeds each, baseline
+from the same cluster): healthy → 0/30 false alarms; CPU spike → 30/30 `fault`;
++500 MiB memory → 30/30; 5× latency → 29/30; error rate alone (20-30%) → only
+3/30 `fault`, the model is weak on error-only faults.
 
 ### `GET /metrics`
 
@@ -113,9 +118,9 @@ Used by `monitoring/grafana-dashboards/rca-model-monitoring.json`:
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `MODEL_DIR` | `<repo>/ml/models/xgboost_re1_re2` (same path under `/app` in the image) | Folder with the exported model files |
+| `MODEL_DIR` | `<repo>/ml/models/xgboost` (same path under `/app` in the image) | Folder with the exported model files |
 | `ML_SRC_DIR` | `<repo>/ml/src` (`/app/ml/src` in the image) | Where `predict_xgboost.py` and `rcaeval_loader.py` are imported from |
-| `MODEL_VERSION` | name of `MODEL_DIR` | Version string reported in `/health` and in each prediction |
+| `MODEL_VERSION` | `created_at_utc` of `MODEL_DIR/manifest.json` | Version string reported in `/health` and in each prediction |
 
 If the model files are missing, the service refuses to start.
 
@@ -137,6 +142,9 @@ docker build -f rca-api/Dockerfile -t rca-api .
 docker run -p 8000:8000 rca-api
 ```
 
+The image is about 780 MB (CPU-only `xgboost-cpu`), uses about 140 MiB of RAM,
+and a `/predict` with 140 samples takes about 0.2 s.
+
 ## Deploy on Kubernetes
 
 The manifests live in `kubernetes/base/rca-api/`, with the other services.
@@ -149,9 +157,7 @@ overlays: enable them once CI builds and pushes the `rca-api` image to ECR.
   the window in the format above. Latency, load and error per service are not
   exposed by Online Boutique out of the box.
 - Confirm with ML the unit of `error` and the spacing of samples used in
-  training (the rolling window counts samples, not seconds). In quick tries an
-  error-rate spike alone (30-50%) was predicted `normal`; a 5x latency increase
-  was borderline.
+  training (the rolling window counts samples, not seconds).
 - `ml/src/rcaeval_loader.py` imports `huggingface_hub` at module level, so the
   image installs it although the API never downloads anything. A lazy import
   on the ML side would drop it.

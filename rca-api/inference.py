@@ -10,8 +10,12 @@ The steps are the ones ML uses in XGBoostRCAPredictor.predict_from_parquet(),
 with the API request in place of an RCAEval case folder: the healthy baseline
 comes from baseline_samples instead of the rows before inject_time.
 
+The features are service-agnostic (max / mean over services, plus the ingress
+service), so any service names work: the services are discovered from the
+metric names in the request, as ML does for RCAEval OB, SS and TT.
+
 The baseline shipped with the model (default_baselines.json) is not used on
-purpose: it comes from the RCAEval cluster, and with it healthy windows from
+purpose: it comes from the RCAEval clusters, and with it healthy windows from
 another cluster come back as faults.
 """
 
@@ -21,20 +25,16 @@ import pandas as pd
 
 from predict_xgboost import XGBoostRCAPredictor
 from rcaeval_loader import (
-    ONLINE_BOUTIQUE_SERVICES,
+    KNOWN_METRIC_SUFFIXES,
     compute_baseline_stats,
+    discover_services,
     engineer_rca_features,
     extract_canonical_telemetry,
     rank_anomalous_services,
 )
 
-# Raw column suffixes that extract_canonical_telemetry() reads for each service.
-RAW_METRIC_SUFFIXES = ("cpu", "mem", "latency", "latency-50", "latency-90", "load", "workload", "error")
-KNOWN_METRICS = frozenset(
-    f"{service}_{suffix}" for service in ONLINE_BOUTIQUE_SERVICES for suffix in RAW_METRIC_SUFFIXES
-) | {"frontend-external_error"}
-
-# The model's classes are "0" / "1" (see label_encoder.json).
+# Binary model classes are "0" / "1" (see label_encoder.json). A multiclass
+# model (e.g. "cpu", "mem", ..., "normal") keeps its own class names.
 LABEL_NAMES = {"0": "normal", "1": "fault"}
 NORMAL_CLASSES = ("0", "normal")
 
@@ -54,15 +54,17 @@ class RCAInference:
 
         # Healthy rows go in front of the window, so compute_baseline_stats()
         # takes the baseline from everything before the first sample.
-        rows = [{"time": s["time"], **s["metrics"]} for s in baseline_samples + samples]
-        canonical = extract_canonical_telemetry(pd.DataFrame(rows))
-        baselines = compute_baseline_stats(canonical, inject_time=min(s["time"] for s in samples))
+        raw = pd.DataFrame([{"time": s["time"], **s["metrics"]} for s in baseline_samples + samples])
+        services = discover_services(raw)
+        canonical = extract_canonical_telemetry(raw, services=services)
+        first_sample_time = min(s["time"] for s in samples)
+        baselines = compute_baseline_stats(canonical, inject_time=first_sample_time, services=services)
 
-        features = engineer_rca_features(canonical, baselines)
+        features = engineer_rca_features(canonical, baselines, services=services)
         latest = len(canonical) - 1  # rows are sorted by time
 
         prediction = self.predictor.predict_feature_row(features.iloc[latest].to_dict())
-        suspected = rank_anomalous_services(canonical.iloc[latest], baselines, top_k=3)
+        suspected = rank_anomalous_services(canonical.iloc[latest], baselines, services=services, top_k=3)
 
         probabilities = {c["fault_type"]: c["probability"] for c in prediction["top3_candidates"]}
         normal_probability = next((probabilities[c] for c in NORMAL_CLASSES if c in probabilities), 0.0)
@@ -80,11 +82,16 @@ class RCAInference:
     def _check(samples: List[Dict[str, Any]], baseline_samples: List[Dict[str, Any]]) -> None:
         everything = baseline_samples + samples
 
-        unknown = sorted({name for s in everything for name in s["metrics"]} - KNOWN_METRICS)
+        # discover_services() silently skips names it does not understand, so
+        # reject them here: "<service>_<metric>" with a metric ML knows.
+        names = {name for s in everything for name in s["metrics"]}
+        if not names:
+            raise InvalidWindow("The request contains no metrics")
+        unknown = sorted(n for n in names if "_" not in n or n.rsplit("_", 1)[1] not in KNOWN_METRIC_SUFFIXES)
         if unknown:
             raise InvalidWindow(
-                f"Unknown metric names: {unknown[:10]}. Expected '<service>_<metric>' with "
-                f"service in {list(ONLINE_BOUTIQUE_SERVICES)} and metric in {list(RAW_METRIC_SUFFIXES)}"
+                f"Unknown metric names: {unknown[:10]}. Expected '<service>_<metric>' "
+                f"with metric in {list(KNOWN_METRIC_SUFFIXES)}"
             )
 
         times = [s["time"] for s in everything]

@@ -430,7 +430,7 @@ kubectl get pods,svc -n microservices-dev
 - Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
 - Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
 - GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
-- The RCA API (`rca-api/`) serves the XGBoost model from `ml/models/xgboost_re1_re2/` with `/health`, `/predict` and `/metrics`; its manifests in `kubernetes/base/rca-api/` stay disabled until CI pushes the image.
+- The RCA API (`rca-api/`) serves the XGBoost model from `ml/models/xgboost/` with `/health`, `/predict` and `/metrics`; its manifests in `kubernetes/base/rca-api/` stay disabled until CI pushes the image.
 - The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
 - The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
 

@@ -2,7 +2,7 @@
 # and ml/src/, plus the model exported by ML:
 #     docker build -f rca-api/Dockerfile -t rca-api .
 #
-# The XGBoost model (ml/models/xgboost_re1_re2/, about 0.6 MB, committed in git)
+# The XGBoost model (ml/models/xgboost/, about 1.5 MB, committed in git)
 # is baked into the image: a new model means a new image tag.
 FROM python:3.12-slim
 
@@ -20,14 +20,15 @@ COPY rca-api/main.py rca-api/schemas.py rca-api/inference.py ./
 # Inference code handed over by ML
 COPY ml/src/predict_xgboost.py ml/src/rcaeval_loader.py ./ml/src/
 
-# Exported model (only the files the predictor loads)
-COPY ml/models/xgboost_re1_re2/xgboost_rca_model.json \
-     ml/models/xgboost_re1_re2/label_encoder.json \
-     ml/models/xgboost_re1_re2/feature_names.json \
-     ./ml/models/xgboost_re1_re2/
+# Exported model: the files the predictor loads, plus manifest.json for the version
+COPY ml/models/xgboost/xgboost_rca_model.json \
+     ml/models/xgboost/label_encoder.json \
+     ml/models/xgboost/feature_names.json \
+     ml/models/xgboost/manifest.json \
+     ./ml/models/xgboost/
 
 ENV ML_SRC_DIR=/app/ml/src
-ENV MODEL_DIR=/app/ml/models/xgboost_re1_re2
+ENV MODEL_DIR=/app/ml/models/xgboost
 
 EXPOSE 8000
 

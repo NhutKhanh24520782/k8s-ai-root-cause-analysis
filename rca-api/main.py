@@ -5,10 +5,11 @@ Endpoints:
     POST /predict  -> window of per-service metrics in, fault / normal + suspected services out
     GET  /metrics  -> Prometheus metrics about the API itself
 
-Run locally (from the rca-api/ directory, with the model in ml/models/xgboost_re1_re2/):
+Run locally (from the rca-api/ directory, with the model in ml/models/xgboost/):
     uvicorn main:app --port 8000
 """
 
+import json
 import os
 import sys
 import time
@@ -30,8 +31,19 @@ from schemas import HealthCheckResponse, PredictRequest, PredictResponse
 # running from a clone of the repo; the Docker image overrides them with env vars.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ML_SRC_DIR = os.getenv("ML_SRC_DIR", str(REPO_ROOT / "ml" / "src"))
-MODEL_DIR = os.getenv("MODEL_DIR", str(REPO_ROOT / "ml" / "models" / "xgboost_re1_re2"))
-MODEL_VERSION = os.getenv("MODEL_VERSION", Path(MODEL_DIR).name)
+MODEL_DIR = os.getenv("MODEL_DIR", str(REPO_ROOT / "ml" / "models" / "xgboost"))
+
+
+def default_model_version() -> str:
+    """When the model was trained (manifest.json written by ML), else the folder name."""
+    try:
+        with open(Path(MODEL_DIR) / "manifest.json", encoding="utf-8") as f:
+            return json.load(f)["created_at_utc"]
+    except (OSError, ValueError, KeyError):
+        return Path(MODEL_DIR).name
+
+
+MODEL_VERSION = os.getenv("MODEL_VERSION") or default_model_version()
 
 # Reuse the inference modules handed over by ML (ml/src/predict_xgboost.py, rcaeval_loader.py).
 sys.path.insert(0, ML_SRC_DIR)

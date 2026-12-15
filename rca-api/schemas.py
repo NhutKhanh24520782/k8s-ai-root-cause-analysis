@@ -2,7 +2,8 @@
 rca-api/schemas.py
 
 Request and response contract of the RCA API, for the XGBoost model handed
-over by ML (ml/models/xgboost_re1_re2/, trained on RCAEval RE1-OB + RE2-OB).
+over by ML (ml/models/xgboost/: binary normal / fault, trained on RCAEval
+Sock Shop + Train Ticket, evaluated on Online Boutique).
 
 The model does not look at a single snapshot: its 43 features compare a short
 window of per-service metrics against a healthy baseline. So a request carries
@@ -25,12 +26,10 @@ class MetricSample(BaseModel):
     metrics: Dict[str, float] = Field(
         ...,
         description=(
-            "Raw metrics keyed '<service>_<metric>'. Metrics: cpu (% of one core), "
-            "mem (bytes), latency and latency-50 (seconds), load (requests/s), error. "
-            "Services: the Online Boutique names used by RCAEval (adservice, cartservice, "
-            "checkoutservice, currencyservice, emailservice, frontend, main, paymentservice, "
-            "productcatalogservice, recommendationservice, redis, shippingservice). "
-            "A metric that is never sent counts as 0."
+            "Raw metrics keyed '<service>_<metric>', e.g. 'cartservice_cpu'. Metrics: "
+            "cpu (% of one core), mem (bytes), latency and latency-50 (seconds), "
+            "load (requests/s), error. Any service name works; the ingress service should "
+            "be called 'frontend'. Send the same metrics in every sample."
         ),
     )
 
@@ -91,15 +90,15 @@ class PredictResponse(BaseModel):
         "json_schema_extra": {
             "example": {
                 "predicted_label": "fault",
-                "confidence": 0.9855,
-                "fault_probability": 0.9855,
+                "confidence": 0.9612,
+                "fault_probability": 0.9612,
                 "suspected_services": [
                     {"service": "cartservice", "anomaly_z": 80.132, "primary_metric": "cpu"},
                     {"service": "recommendationservice", "anomaly_z": 2.561, "primary_metric": "latency_ms"},
                     {"service": "paymentservice", "anomaly_z": 1.403, "primary_metric": "latency_ms"},
                 ],
                 "timestamp": 1733900619,
-                "model_version": "xgboost_re1_re2",
+                "model_version": "2026-12-15T10:36:50.713639+00:00",
             }
         }
     }
