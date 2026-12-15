@@ -239,12 +239,13 @@ python ml/src/package_model.py \
 ## 6. Các tiêu chí đánh giá mô hình
 
 | Metric | Ý nghĩa | Công dụng |
-| -------- | --------- | ----------- |
+| --- | --- | --- |
 | **Accuracy** | Tỷ lệ dự đoán đúng trên tổng số mẫu | Đánh giá độ chính xác tổng thể |
 | **Precision** | Trong các mẫu dự đoán là một lớp, có bao nhiêu mẫu đúng | Hạn chế dự đoán nhầm (FP) |
 | **Recall** | Trong các mẫu thực sự thuộc một lớp, model tìm được bao nhiêu | Hạn chế bỏ sót (FN) |
 | **F1-score** | Trung bình điều hòa của Precision và Recall | Cân bằng giữa Precision và Recall |
-| **Confusion Matrix** | Ma trận thể hiện số lượng và tỷ lệ dự đoán đúng/sai (TP, TN, FP, FN) | Phân tích chi tiết lớp nào dễ bị nhầm lẫn |
+| **Confusion Matrix** | Ma trận thể hiện số lượng dự đoán đúng/sai (TP, TN, FP, FN) | Phân tích chi tiết lớp nào dễ bị nhầm lẫn |
+| **Std (Standard Deviation)** | Độ lệch chuẩn của kết quả đánh giá qua nhiều lần chạy | Đánh giá mức độ ổn định của model |
 
 ### Ý nghĩa TP / TN / FP / FN trong Confusion Matrix
 
