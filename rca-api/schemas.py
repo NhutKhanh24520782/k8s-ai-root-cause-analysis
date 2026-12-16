@@ -11,7 +11,7 @@ a time window of raw metrics, named like the RCAEval columns the model was
 trained on ("<service>_<metric>", e.g. "cartservice_cpu").
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -107,3 +107,44 @@ class PredictResponse(BaseModel):
 class HealthCheckResponse(BaseModel):
     status: str = Field(default="ok", description="Service health state")
     model_version: str = Field(..., description="Version of the loaded model")
+
+
+# ── Alertmanager webhook models ──────────────────────────────────────────────
+
+class AlertmanagerAlertLabels(BaseModel):
+    """Labels attached to an Alertmanager alert."""
+    alertname: Optional[str] = Field(None, description="Alert name")
+    service: Optional[str] = Field(None, description="Affected service name")
+    namespace: Optional[str] = Field(None, description="Kubernetes namespace")
+    env: Optional[str] = Field(None, description="Environment (dev/staging/prod)")
+    severity: Optional[str] = Field(None, description="Alert severity")
+    category: Optional[str] = Field(None, description="Alert category (application/infrastructure)")
+    incident_type: Optional[str] = Field(None, description="Type of incident")
+    instance: Optional[str] = Field(None, description="Instance label")
+    job: Optional[str] = Field(None, description="Scrape job name")
+    pod: Optional[str] = Field(None, description="Pod name")
+    container: Optional[str] = Field(None, description="Container name")
+
+
+class AlertmanagerAlert(BaseModel):
+    """A single alert in an Alertmanager webhook payload."""
+    status: str = Field(..., description="Alert status: firing or resolved")
+    labels: AlertmanagerAlertLabels = Field(default_factory=AlertmanagerAlertLabels)
+    annotations: Dict[str, str] = Field(default_factory=dict)
+    startsAt: str = Field(..., description="Alert start time (RFC3339/ISO8601)")
+    endsAt: Optional[str] = Field(None, description="Alert end time")
+    fingerprint: str = Field(..., description="Alert fingerprint for deduplication")
+    generatorURL: Optional[str] = Field(None, description="Prometheus generator URL")
+
+
+class AlertmanagerPayload(BaseModel):
+    """Full Alertmanager webhook payload."""
+    receiver: str = Field(..., description="Alertmanager receiver name")
+    status: str = Field(..., description="Overall status: firing or resolved")
+    alerts: List[AlertmanagerAlert] = Field(..., description="List of alerts")
+    groupLabels: Dict[str, str] = Field(default_factory=dict)
+    commonLabels: Dict[str, str] = Field(default_factory=dict)
+    commonAnnotations: Dict[str, str] = Field(default_factory=dict)
+    externalURL: Optional[str] = Field(None, description="Alertmanager external URL")
+    version: Optional[str] = Field(None, description="Alertmanager version")
+    groupKey: Optional[str] = Field(None, description="Group key")

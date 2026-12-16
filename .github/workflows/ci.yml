@@ -36,8 +36,8 @@ jobs:
       - name: Compile microservice source
         run: python -m compileall -q microservices/services
 
-      # - name: Compile RCA API source
-      #   run: python -m compileall -q rca-api/app || true
+      - name: Compile RCA API source
+        run: python -m compileall -q rca-api
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 2a. BUILD ONLY (Pull Request) — verify Dockerfiles without pushing to ECR
@@ -204,7 +204,7 @@ jobs:
             | product-catalog-service | `${{ steps.login-ecr.outputs.registry }}/product-catalog-service:${{ steps.tag.outputs.value }}` |
             | recommendation-service | `${{ steps.login-ecr.outputs.registry }}/recommendation-service:${{ steps.tag.outputs.value }}` |
             | shipping-service | `${{ steps.login-ecr.outputs.registry }}/shipping-service:${{ steps.tag.outputs.value }}` |
-            # | rca-api | `${{ steps.login-ecr.outputs.registry }}/rca-api:${{ steps.tag.outputs.value }}` |
+            | rca-api | `${{ steps.login-ecr.outputs.registry }}/rca-api:${{ steps.tag.outputs.value }}` |
 
             ---
             *To deploy this release to EKS, trigger the **[CD — Approve & Promote](${{ github.server_url }}/${{ github.repository }}/actions/workflows/cd-approve.yml)** workflow.*

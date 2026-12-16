@@ -94,7 +94,7 @@ Main operational flow:
 ├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
 ├── monitoring/               Prometheus, Grafana dashboards, and Helm values
 ├── ml/                       Datasets, notebooks, feature engineering, and model training
-├── rca-api/                  FastAPI RCA API serving the XGBoost model (Dockerfile, tests)
+├── rca-api/                  FastAPI RCA service, Dockerfile, Pydantic schemas, and inference wrapper
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
@@ -104,7 +104,7 @@ Main operational flow:
 ## Prerequisites
 
 | Tool | Recommended Version |
-|---|---|
+| --- | --- |
 | AWS CLI | v2 |
 | Terraform | >= 1.10 |
 | kubectl | Compatible with Kubernetes / EKS |
@@ -169,7 +169,7 @@ See [terraform/README.md](terraform/README.md) for infrastructure details and AW
 The repository supports deployment to three independent namespaces:
 
 | Environment | Namespace | Argo CD sync policy |
-|---|---|---|
+| --- | --- | --- |
 | Development | `microservices-dev` | Automatic sync and self-healing |
 | Staging | `microservices-staging` | Automatic sync and self-healing |
 | Production | `microservices-prod` | Manual sync; no automated sync policy |
@@ -278,7 +278,9 @@ Install ArgoCD:
 ```bash
 kubectl create namespace argocd
 kubectl apply -n argocd \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+  --server-side \
+  --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
 
 kubectl apply -f argocd/apps/app-of-apps.yaml
 ```
@@ -364,6 +366,8 @@ helm upgrade --install kube-prometheus-stack \
   --wait
 ```
 
+
+
 Access Grafana:
 
 ```bash
@@ -404,7 +408,7 @@ kubectl get pods,svc -n microservices-dev
 ## Implementation Status
 
 | Component | Status |
-|---|---|
+| --- | --- |
 | AWS VPC & EKS via Terraform | Configured |
 | ECR repositories | Configured |
 | Microservices (Online Boutique) & Redis | Manifests and source code ready |
@@ -416,7 +420,7 @@ kubectl get pods,svc -n microservices-dev
 | ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
 | Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
-| FastAPI RCA API | Implemented in `rca-api/` (XGBoost model); not yet built by CI or enabled in Kustomize |
+| FastAPI RCA API | Implemented (`main.py`, `Dockerfile`, `requirements.txt`) and enabled in Kustomize base & overlays (requires `rca-api` ECR repo & image push) |
 | Slack alert integration | Not implemented |
 | Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
 | Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
@@ -430,7 +434,7 @@ kubectl get pods,svc -n microservices-dev
 - Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
 - Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
 - GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
-- The RCA API (`rca-api/`) serves the XGBoost model from `ml/models/xgboost/` with `/health`, `/predict` and `/metrics`; its manifests in `kubernetes/base/rca-api/` stay disabled until CI pushes the image.
+- The `rca-api/` directory now implements the FastAPI service (`main.py` with `/health`, `/predict`, `/metrics`), `Dockerfile` (baking `ml/models/xgboost/`), and `requirements.txt`, and is enabled in `kubernetes/base/kustomization.yaml` and `kubernetes/overlays/{dev,staging,prod}/kustomization.yaml` (ensure the `rca-api` ECR repository exists and the image is pushed before Argo CD syncs).
 - The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
 - The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
 

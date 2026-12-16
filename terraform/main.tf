@@ -23,6 +23,7 @@ locals {
     "frontend",
     "ad-service",
     "load-generator",
+    "rca-api",
   ]
 }
 

@@ -1,0 +1,164 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: prometheus-alert-integration-tests
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: infrastructure-integration-tests
+      interval: 15s
+      rules:
+        - alert: TestAIOpsPodCpuSaturation
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: warning
+            category: infrastructure
+            incident_type: cpu_stress
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test CPU saturation alert"
+            description: "Integration test for AIOpsPodCpuSaturation."
+
+        - alert: TestAIOpsPodMemoryHigh
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: warning
+            category: infrastructure
+            incident_type: memory_leak
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test high memory alert"
+            description: "Integration test for AIOpsPodMemoryHigh."
+
+        - alert: TestPodCrashLoopBackOff
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: infrastructure
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test CrashLoopBackOff alert"
+            description: "Integration test for PodCrashLoopBackOff."
+
+        - alert: TestPodHighRestartCount
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: warning
+            category: infrastructure
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test pod restart alert"
+            description: "Integration test for PodHighRestartCount."
+
+        - alert: TestPodOutOfMemory
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: infrastructure
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test OOMKilled alert"
+            description: "Integration test for PodOutOfMemory."
+
+    - name: application-integration-tests
+      interval: 15s
+      rules:
+        - alert: TestHighHTTPErrorRate
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: application
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test HTTP error rate alert"
+            description: "Integration test for HighHTTPErrorRate."
+
+        - alert: TestHighP95Latency
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: warning
+            category: application
+            incident_type: network_latency
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test P95 latency alert"
+            description: "Integration test for HighP95Latency."
+
+        - alert: TestHighGRPCErrorRate
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: application
+            namespace: microservices-dev
+            service: checkout-service
+          annotations:
+            summary: "Test gRPC error rate alert"
+            description: "Integration test for HighGRPCErrorRate."
+
+        - alert: TestPaymentFailure
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: application
+            incident_type: payment_failure
+            namespace: microservices-dev
+            service: payment-service
+          annotations:
+            summary: "Test payment failure alert"
+            description: "Integration test for PaymentFailure."
+
+        - alert: TestCheckoutFailure
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: application
+            namespace: microservices-dev
+            service: checkout-service
+          annotations:
+            summary: "Test checkout failure alert"
+            description: "Integration test for CheckoutFailure."
+
+        - alert: TestAIOpsRedisOperationSlow
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: warning
+            category: application
+            incident_type: db_slowness
+            namespace: microservices-dev
+            service: cart-service
+            dependency: redis-cart
+          annotations:
+            summary: "Test Redis operation latency alert"
+            description: "Integration test for AIOpsRedisOperationSlow."
+
+        - alert: TestFrontendUnavailable
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: critical
+            category: application
+            namespace: microservices-dev
+            service: frontend
+          annotations:
+            summary: "Test frontend unavailable alert"
+            description: "Integration test for FrontendUnavailable."

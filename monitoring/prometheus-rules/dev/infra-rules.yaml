@@ -1,0 +1,107 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: infrastructure-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+
+spec:
+  groups:
+
+    # ==========================================
+    # 1. CPU
+    # ==========================================
+    - name: infrastructure.cpu
+      interval: 30s
+      rules:
+        - alert: AIOpsPodCpuSaturation
+          expr: |
+            sum by (namespace, pod, container) (
+              rate(container_cpu_usage_seconds_total{
+                namespace="microservices-dev",
+                container!="",
+                container!="POD"
+              }[5m])
+            ) > 0.8
+          for: 1m
+          labels:
+            severity: warning
+            category: infrastructure
+            incident_type: cpu_stress
+          annotations:
+            summary: "High CPU usage detected"
+            description: "Pod {{ $labels.pod }} is using more than 0.8 CPU cores."
+
+    # ==========================================
+    # 2. MEMORY
+    # ==========================================
+    - name: infrastructure.memory
+      interval: 30s
+      rules:
+        - alert: AIOpsPodMemoryHigh
+          expr: |
+            container_memory_working_set_bytes{
+              namespace="microservices-dev",
+              container!="",
+              container!="POD"
+            } > 209715200
+          for: 2m
+          labels:
+            severity: warning
+            category: infrastructure
+            incident_type: memory_leak
+          annotations:
+            summary: "High container memory usage"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is using more than 200 MiB memory."
+
+    # ==========================================
+    # 3. POD HEALTH
+    # ==========================================
+    - name: infrastructure.pods
+      rules:
+        - alert: PodCrashLoopBackOff
+          expr: |
+            kube_pod_container_status_waiting_reason{
+              namespace="microservices-dev",
+              reason="CrashLoopBackOff"
+            } == 1
+          for: 1m
+          labels:
+            severity: critical
+            category: infrastructure
+          annotations:
+            summary: "Pod is in CrashLoopBackOff"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is restarting repeatedly."
+
+        - alert: PodHighRestartCount
+          expr: |
+            increase(kube_pod_container_status_restarts_total{
+              namespace="microservices-dev"
+            }[10m]) >= 3
+          for: 1m
+          labels:
+            severity: warning
+            category: infrastructure
+          annotations:
+            summary: "High pod restart count"
+            description: "Pod {{ $labels.pod }} has restarted at least 3 times in 10 minutes."
+
+        - alert: PodOutOfMemory
+          expr: |
+            increase(kube_pod_container_status_restarts_total{
+              namespace="microservices-dev"
+            }[10m]) > 0
+            and
+            kube_pod_container_status_last_terminated_reason{
+              namespace="microservices-dev",
+              reason="OOMKilled"
+            } == 1
+          for: 0m
+          labels:
+            severity: critical
+            category: infrastructure
+          annotations:
+            summary: "Container terminated due to OOM"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} was terminated due to OOMKilled."

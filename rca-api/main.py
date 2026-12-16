@@ -3,20 +3,24 @@ rca-api/main.py
 Endpoints:
     GET  /health   -> is the service up, and which model version is loaded
     POST /predict  -> window of per-service metrics in, fault / normal + suspected services out
+    POST /alertmanager -> Alertmanager webhook: triggers RCA prediction in background
     GET  /metrics  -> Prometheus metrics about the API itself
 
 Run locally (from the rca-api/ directory, with the model in ml/models/xgboost/):
     uvicorn main:app --port 8000
 """
 
+import asyncio
 import json
 import os
 import sys
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -25,13 +29,21 @@ from prometheus_client import (
     generate_latest,
 )
 
-from schemas import HealthCheckResponse, PredictRequest, PredictResponse
+from schemas import (
+    AlertmanagerPayload,
+    AlertmanagerAlert,
+    HealthCheckResponse,
+    PredictRequest,
+    PredictResponse,
+)
 
 # Where the inference code and the exported model live. The defaults work when
 # running from a clone of the repo; the Docker image overrides them with env vars.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ML_SRC_DIR = os.getenv("ML_SRC_DIR", str(REPO_ROOT / "ml" / "src"))
 MODEL_DIR = os.getenv("MODEL_DIR", str(REPO_ROOT / "ml" / "models" / "xgboost"))
+PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090")
+SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "")
 
 
 def default_model_version() -> str:
@@ -77,6 +89,325 @@ FAULT_PROBABILITY = Gauge(
     "Fault probability of the most recent prediction (0.0 to 1.0)",
 )
 
+# Alertmanager webhook metrics
+ALERTMANAGER_WEBHOOKS = Counter(
+    "rca_alertmanager_webhooks_total",
+    "Total number of Alertmanager webhook payloads received",
+    ["status"],
+)
+ALERTMANAGER_DEDUP_SKIPPED = Counter(
+    "rca_alertmanager_dedup_skipped_total",
+    "Total number of Alertmanager alerts skipped due to deduplication",
+)
+ALERTMANAGER_PROCESSING_ERRORS = Counter(
+    "rca_alertmanager_processing_errors_total",
+    "Total number of errors during Alertmanager-triggered RCA processing",
+)
+
+# Deduplication cache: fingerprint -> timestamp of last processing
+_DEDUP_CACHE: Dict[str, float] = {}
+_DEDUP_TTL_SECONDS = 600  # 10 minutes
+
+
+def _is_duplicate(fingerprint: str) -> bool:
+    """Check if a fingerprint was processed within the TTL window."""
+    now = time.time()
+    if fingerprint in _DEDUP_CACHE:
+        if now - _DEDUP_CACHE[fingerprint] < _DEDUP_TTL_SECONDS:
+            return True
+        # Expired, remove
+        del _DEDUP_CACHE[fingerprint]
+    return False
+
+
+def _mark_processed(fingerprint: str) -> None:
+    """Mark a fingerprint as processed."""
+    _DEDUP_CACHE[fingerprint] = time.time()
+
+
+def _parse_starts_at(starts_at: str) -> datetime:
+    """Parse Alertmanager startsAt timestamp."""
+    # Alertmanager sends RFC3339/ISO8601 timestamps
+    try:
+        return datetime.fromisoformat(starts_at.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return datetime.now(timezone.utc)
+
+
+def _wait_for_starts_at(starts_at: str, min_wait: int = 30, max_wait: int = 60) -> None:
+    """Wait until startsAt + min_wait has passed, up to max_wait seconds."""
+    try:
+        starts_at_dt = _parse_starts_at(starts_at)
+        now = datetime.now(timezone.utc)
+        target = starts_at_dt + timedelta(seconds=min_wait)
+        wait_seconds = (target - now).total_seconds()
+        if wait_seconds > 0:
+            wait_seconds = min(wait_seconds, max_wait)
+            print(f"   [INFO] Waiting {wait_seconds:.0f}s after startsAt before querying metrics")
+            time.sleep(wait_seconds)
+    except Exception as e:
+        print(f"   [WARN] Could not parse startsAt '{starts_at}': {e}, proceeding immediately")
+
+
+def _query_prometheus_range(prom_url: str, promql: str, start: int, end: int, step: int = 15) -> dict:
+    """Query Prometheus /api/v1/query_range."""
+    import urllib.parse
+    import urllib.request
+
+    params = urllib.parse.urlencode({
+        "query": promql,
+        "start": start,
+        "end": end,
+        "step": f"{step}s",
+    })
+    url = f"{prom_url.rstrip('/')}/api/v1/query_range?{params}"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            if body.get("status") != "success":
+                raise RuntimeError(f"Prometheus query failed: {body}")
+            return body
+    except Exception as e:
+        raise RuntimeError(f"Prometheus query error: {e}")
+
+
+def _build_samples_from_prometheus(
+    prom_url: str,
+    namespace: str,
+    start: int,
+    end: int,
+    step: int = 15,
+) -> tuple[List[Dict[str, Any]], List[str]]:
+    """Build RCA API MetricSample list from Prometheus cAdvisor CPU & Memory metrics."""
+    cpu_q = (
+        f'sum by (pod) (rate(container_cpu_usage_seconds_total'
+        f'{{namespace="{namespace}",container!="",container!="POD"}}[1m])) * 100'
+    )
+    mem_q = (
+        f'sum by (pod) (container_memory_working_set_bytes'
+        f'{{namespace="{namespace}",container!="",container!="POD"}})'
+    )
+
+    cpu_data = _query_prometheus_range(prom_url, cpu_q, start, end, step)
+    mem_data = _query_prometheus_range(prom_url, mem_q, start, end, step)
+
+    timestamps = sorted({ts for svc in cpu_data.values() for ts in cpu_data[svc].keys()})
+    if not timestamps:
+        raise RuntimeError(f"No Prometheus samples found in namespace '{namespace}' for {start}..{end}.")
+
+    services = sorted(set(cpu_data.keys()) | set(mem_data.keys()))
+    metric_keys = [f"{svc}_cpu" for svc in services] + [f"{svc}_mem" for svc in services]
+
+    samples = []
+    for ts in timestamps:
+        metrics: dict = {}
+        for key in metric_keys:
+            if key.endswith("_cpu"):
+                svc = key[:-4]
+                metrics[key] = cpu_data.get(svc, {}).get(ts, 0.0)
+            elif key.endswith("_mem"):
+                svc = key[:-4]
+                metrics[key] = mem_data.get(svc, {}).get(ts, 0.0)
+        samples.append({"time": ts, "metrics": metrics})
+
+    return samples, metric_keys
+
+
+def _send_slack_notification(
+    webhook_url: str,
+    alert_name: str,
+    service: str,
+    namespace: str,
+    env: str,
+    predicted_rca: str,
+    confidence: float,
+    fault_probability: float,
+    suspected_services: List[Dict[str, Any]],
+    timestamp: int,
+    prom_url: str,
+) -> None:
+    """Send Slack notification with RCA analysis results."""
+    import urllib.request
+
+    percentage = round(confidence * 100, 1)
+
+    if confidence > 0.9:
+        emoji = "🔴"
+        severity = "critical"
+    elif confidence > 0.7:
+        emoji = "🟡"
+        severity = "warning"
+    else:
+        emoji = "🟢"
+        severity = "good"
+
+    candidate_text = "\n".join([
+        f"• *{c.get('fault_type', 'unknown')}*: {round(c.get('probability', 0) * 100, 1)}%"
+        for c in suspected_services[:3]
+    ])
+
+    blocks = [
+        {
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": f"{emoji} *AIOps RCA Analysis Result*",
+                "emoji": True
+            }
+        },
+        {
+            "type": "section",
+            "fields": [
+                {"type": "mrkdwn", "text": f"*🚨 Alert:* `{alert_name}`"},
+                {"type": "mrkdwn", "text": f"*📦 Service:* `{service}`"},
+                {"type": "mrkdwn", "text": f"*🏷️ Namespace:* `{namespace}`"},
+                {"type": "mrkdwn", "text": f"*🌍 Env:* `{env}`"},
+                {"type": "mrkdwn", "text": f"*🔍 RCA Result:* `{predicted_rca}`"},
+                {"type": "mrkdwn", "text": f"*📊 Confidence:* `{percentage}%`"},
+                {"type": "mrkdwn", "text": f"*⏱ Time:* `{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}`"},
+            ]
+        },
+        {
+            "type": "divider"
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": f"*Top Root Causes:*\n{candidate_text}"
+            }
+        },
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "🔍 Mở Prometheus"},
+                    "url": prom_url,
+                    "style": "secondary"
+                }
+            ]
+        },
+        {
+            "type": "context",
+            "elements": [
+                {"type": "plain_text", "text": "Generated by RCA API (not raw Alertmanager alert)", "emoji": True}
+            ]
+        }
+    ]
+
+    payload = json.dumps({
+        "blocks": blocks,
+        "username": "AIOps-RCA-Bot",
+        "icon_emoji": "🤖"
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        webhook_url,
+        data=payload,
+        method="POST",
+    )
+    req.add_header("Content-Type", "application/json")
+
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(f"   [OK] Slack notification sent (Status: {resp.status})")
+    except Exception as exc:
+        print(f"   [WARN] Slack notification failed (non-fatal): {exc}")
+
+
+def _process_alertmanager_alert(
+    alert: AlertmanagerAlert,
+    inference: RCAInference,
+    prom_url: str,
+    slack_webhook_url: str,
+) -> None:
+    """Process a single Alertmanager alert: wait, query metrics, predict, send Slack."""
+    try:
+        status = alert.status
+        if status != "firing":
+            print(f"   [INFO] Skipping alert {alert.fingerprint[:8]}... status={status}")
+            return
+
+        fingerprint = alert.fingerprint
+        if _is_duplicate(fingerprint):
+            ALERTMANAGER_DEDUP_SKIPPED.inc()
+            print(f"   [INFO] Skipping duplicate alert {fingerprint[:8]}... (within {_DEDUP_TTL_SECONDS}s)")
+            return
+
+        labels = alert.labels
+        namespace = labels.get("namespace", "microservices-dev")
+        service = labels.get("service", "unknown")
+        env = labels.get("env", "dev")
+        alert_name = labels.get("alertname", "unknown")
+        starts_at = alert.starts_at
+
+        print(f"   [INFO] Processing alert: {alert_name} (service={service}, namespace={namespace}, env={env})")
+
+        # Wait for startsAt + 30s (up to 60s max) so metrics are available in Prometheus
+        _wait_for_starts_at(starts_at, min_wait=30, max_wait=60)
+
+        # Mark as processed
+        _mark_processed(fingerprint)
+        ALERTMANAGER_WEBHOOKS.labels(status="processing").inc()
+
+        # Determine time window: baseline before startsAt, fault window after
+        starts_at_dt = _parse_starts_at(starts_at)
+        starts_at_ts = int(starts_at_dt.timestamp())
+
+        # Baseline: 10 minutes before startsAt
+        baseline_start = starts_at_ts - 600
+        baseline_end = starts_at_ts - 60
+
+        # Fault window: startsAt to startsAt + 5 minutes
+        fault_start = starts_at_ts
+        fault_end = starts_at_ts + 300
+
+        print(f"   [INFO] Collecting baseline metrics ({baseline_start}..{baseline_end})")
+        baseline_samples, metric_keys = _build_samples_from_prometheus(
+            prom_url, namespace, baseline_start, baseline_end
+        )
+        print(f"   [OK] Collected {len(baseline_samples)} baseline samples")
+
+        print(f"   [INFO] Collecting fault window metrics ({fault_start}..{fault_end})")
+        fault_samples, _ = _build_samples_from_prometheus(
+            prom_url, namespace, fault_start, fault_end, metric_keys=metric_keys
+        )
+        print(f"   [OK] Collected {len(fault_samples)} fault window samples")
+
+        # Call RCA prediction
+        print(f"   [INFO] Calling RCA prediction...")
+        result = inference.predict(baseline_samples, fault_samples)
+
+        print(f"   [OK] RCA prediction: {result['predicted_label']} (confidence: {result['confidence']:.4f})")
+        suspected = [s.get("service", "?") for s in result["suspected_services"]]
+        print(f"   [INFO] Suspected services: {suspected}")
+
+        # Send Slack notification
+        if slack_webhook_url:
+            _send_slack_notification(
+                webhook_url=slack_webhook_url,
+                alert_name=alert_name,
+                service=service,
+                namespace=namespace,
+                env=env,
+                predicted_rca=result["predicted_label"],
+                confidence=result["confidence"],
+                fault_probability=result["fault_probability"],
+                suspected_services=result["suspected_services"],
+                timestamp=result["timestamp"],
+                prom_url=prom_url,
+            )
+        else:
+            print("   [WARN] SLACK_WEBHOOK_URL not set, skipping Slack notification")
+
+        ALERTMANAGER_WEBHOOKS.labels(status="success").inc()
+
+    except Exception as e:
+        ALERTMANAGER_PROCESSING_ERRORS.inc()
+        print(f"   [ERR] Error processing alert {alert.fingerprint[:8]}...: {e}", file=sys.stderr)
+        ALERTMANAGER_WEBHOOKS.labels(status="error").inc()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -114,6 +445,30 @@ def predict(body: PredictRequest, request: Request):
     PREDICTION_CONFIDENCE.set(result["confidence"])
     FAULT_PROBABILITY.set(result["fault_probability"])
     return PredictResponse(**result, model_version=MODEL_VERSION)
+
+
+@app.post("/alertmanager")
+def alertmanager_webhook(
+    payload: AlertmanagerPayload,
+    background_tasks: BackgroundTasks,
+    request: Request,
+):
+    """Alertmanager webhook endpoint. Receives alerts and triggers RCA prediction in background."""
+    ALERTMANAGER_WEBHOOKS.labels(status="received").inc()
+
+    firing_alerts = [a for a in payload.alerts if a.status == "firing"]
+    print(f"   [INFO] Received Alertmanager webhook: {len(payload.alerts)} total, {len(firing_alerts)} firing")
+
+    for alert in firing_alerts:
+        background_tasks.add_task(
+            _process_alertmanager_alert,
+            alert,
+            request.app.state.inference,
+            PROMETHEUS_URL,
+            SLACK_WEBHOOK_URL,
+        )
+
+    return {"status": "accepted", "firing_alerts": len(firing_alerts)}
 
 
 @app.get("/metrics")

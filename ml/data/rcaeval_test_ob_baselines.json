@@ -1,0 +1,314 @@
+{
+  "adservice__cpu": {
+    "mean": 0.8073602273752394,
+    "std": 1.0
+  },
+  "adservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "adservice__latency50_ms": {
+    "mean": 3.0010381600333758,
+    "std": 0.25
+  },
+  "adservice__latency_ms": {
+    "mean": 4.616493754881731,
+    "std": 0.25
+  },
+  "adservice__load_rps": {
+    "mean": 15.330125000000002,
+    "std": 1.0
+  },
+  "adservice__mem_mib": {
+    "mean": 100.50927734375,
+    "std": 1.0
+  },
+  "cartservice__cpu": {
+    "mean": 2.5631319400810733,
+    "std": 1.0
+  },
+  "cartservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "cartservice__latency50_ms": {
+    "mean": 3.228694032796747,
+    "std": 0.25
+  },
+  "cartservice__latency_ms": {
+    "mean": 5.458952892166468,
+    "std": 0.7117897662853939
+  },
+  "cartservice__load_rps": {
+    "mean": 25.931066666666666,
+    "std": 2.1960225206134987
+  },
+  "cartservice__mem_mib": {
+    "mean": 41.720279947916666,
+    "std": 1.0
+  },
+  "checkoutservice__cpu": {
+    "mean": 0.45237209639961606,
+    "std": 1.0
+  },
+  "checkoutservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "checkoutservice__latency50_ms": {
+    "mean": 133.09688644688646,
+    "std": 15.341721703847844
+  },
+  "checkoutservice__latency_ms": {
+    "mean": 229.64573061673138,
+    "std": 8.58901919509473
+  },
+  "checkoutservice__load_rps": {
+    "mean": 1.0499583333333333,
+    "std": 1.0
+  },
+  "checkoutservice__mem_mib": {
+    "mean": 10.9453125,
+    "std": 1.0
+  },
+  "currencyservice__cpu": {
+    "mean": 18.245783820567567,
+    "std": 1.1582742603436262
+  },
+  "currencyservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "currencyservice__latency50_ms": {
+    "mean": 4.378014522689705,
+    "std": 0.25
+  },
+  "currencyservice__latency_ms": {
+    "mean": 64.5905355424643,
+    "std": 1.6242309593239697
+  },
+  "currencyservice__load_rps": {
+    "mean": 82.00837499999999,
+    "std": 7.990612575182622
+  },
+  "currencyservice__mem_mib": {
+    "mean": 39.832194010416664,
+    "std": 1.0
+  },
+  "emailservice__cpu": {
+    "mean": 0.332271027367075,
+    "std": 1.0
+  },
+  "emailservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "emailservice__latency50_ms": {
+    "mean": 3.0186632544463095,
+    "std": 0.25
+  },
+  "emailservice__latency_ms": {
+    "mean": 4.613403153153154,
+    "std": 0.25
+  },
+  "emailservice__load_rps": {
+    "mean": 1.0467666666666666,
+    "std": 1.0
+  },
+  "emailservice__mem_mib": {
+    "mean": 41.10667317708333,
+    "std": 1.0
+  },
+  "frontend__cpu": {
+    "mean": 8.423382947705084,
+    "std": 1.0
+  },
+  "frontend__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "frontend__latency50_ms": {
+    "mean": 78.77908251882468,
+    "std": 5.349084612309021
+  },
+  "frontend__latency_ms": {
+    "mean": 237.1691490116072,
+    "std": 35.695210722490124
+  },
+  "frontend__load_rps": {
+    "mean": 13.422258333333332,
+    "std": 1.101073612403165
+  },
+  "frontend__mem_mib": {
+    "mean": 15.729264322916666,
+    "std": 1.0
+  },
+  "istio-init__cpu": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "istio-init__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "istio-init__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "istio-init__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "istio-init__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "istio-init__mem_mib": {
+    "mean": 2.54296875,
+    "std": 1.0
+  },
+  "main__cpu": {
+    "mean": 7.77444869034005,
+    "std": 1.0
+  },
+  "main__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "main__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "main__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "main__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "main__mem_mib": {
+    "mean": 68.72796223958333,
+    "std": 1.0
+  },
+  "paymentservice__cpu": {
+    "mean": 0.6173710947727646,
+    "std": 1.0
+  },
+  "paymentservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "paymentservice__latency50_ms": {
+    "mean": 3.5877817109806966,
+    "std": 0.25
+  },
+  "paymentservice__latency_ms": {
+    "mean": 6.330852246543779,
+    "std": 0.3694382243716618
+  },
+  "paymentservice__load_rps": {
+    "mean": 1.0561916666666666,
+    "std": 1.0
+  },
+  "paymentservice__mem_mib": {
+    "mean": 36.215169270833336,
+    "std": 1.0
+  },
+  "productcatalogservice__cpu": {
+    "mean": 3.6998503044341997,
+    "std": 1.0
+  },
+  "productcatalogservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "productcatalogservice__latency50_ms": {
+    "mean": 2.001923090621215,
+    "std": 0.25
+  },
+  "productcatalogservice__latency_ms": {
+    "mean": 4.411365178851294,
+    "std": 0.25
+  },
+  "productcatalogservice__load_rps": {
+    "mean": 146.15284166666666,
+    "std": 11.537007843213724
+  },
+  "productcatalogservice__mem_mib": {
+    "mean": 9.746028645833333,
+    "std": 1.0
+  },
+  "recommendationservice__cpu": {
+    "mean": 2.898364694853933,
+    "std": 1.0
+  },
+  "recommendationservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "recommendationservice__latency50_ms": {
+    "mean": 7.483223294812137,
+    "std": 0.25
+  },
+  "recommendationservice__latency_ms": {
+    "mean": 9.633543991274594,
+    "std": 0.25
+  },
+  "recommendationservice__load_rps": {
+    "mean": 19.065025000000002,
+    "std": 1.658848626474265
+  },
+  "recommendationservice__mem_mib": {
+    "mean": 43.38876953125,
+    "std": 1.0
+  },
+  "redis__cpu": {
+    "mean": 0.299027167568356,
+    "std": 1.0
+  },
+  "redis__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "redis__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "redis__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "redis__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "redis__mem_mib": {
+    "mean": 2.8873046875,
+    "std": 1.0
+  },
+  "shippingservice__cpu": {
+    "mean": 0.29058627524173525,
+    "std": 1.0
+  },
+  "shippingservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "shippingservice__latency50_ms": {
+    "mean": 2.8616339172457135,
+    "std": 0.25
+  },
+  "shippingservice__latency_ms": {
+    "mean": 4.5894488341999,
+    "std": 0.25
+  },
+  "shippingservice__load_rps": {
+    "mean": 7.966658333333333,
+    "std": 1.3718056097105498
+  },
+  "shippingservice__mem_mib": {
+    "mean": 8.497981770833333,
+    "std": 1.0
+  }
+}

@@ -40,9 +40,9 @@ images:
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/shipping-service
     newTag: v2.0.2
 
-  # - name: rca-api
-  #   newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
-  #   newTag: latest
+  - name: rca-api
+    newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
+    newTag: latest
 patches:
   - patch: |-
       - op: replace
