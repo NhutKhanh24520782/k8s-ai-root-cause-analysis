@@ -11,7 +11,7 @@ a time window of raw metrics, named like the RCAEval columns the model was
 trained on ("<service>_<metric>", e.g. "cartservice_cpu").
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
