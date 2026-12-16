@@ -36,6 +36,7 @@ spec:
           labels:
             severity: critical
             category: application
+            env: dev
           annotations:
             summary: "High HTTP 5xx error rate"
             description: "Service {{ $labels.service_name }} has HTTP 5xx error rate above 10%."
@@ -55,6 +56,7 @@ spec:
             severity: warning
             category: application
             incident_type: network_latency
+            env: dev
           annotations:
             summary: "High P95 HTTP latency"
             description: "Service {{ $labels.service_name }} P95 latency exceeds 2 seconds."
@@ -85,6 +87,7 @@ spec:
           labels:
             severity: critical
             category: application
+            env: dev
           annotations:
             summary: "High gRPC error rate"
             description: "Service {{ $labels.service_name }} has gRPC error rate above 10%."
@@ -107,6 +110,7 @@ spec:
             category: application
             incident_type: payment_failure
             service: payment-service
+            env: dev
           annotations:
             summary: "Payment failures detected"
             description: "Payment service has at least 5 failures in 5 minutes."
@@ -128,6 +132,7 @@ spec:
             severity: critical
             category: application
             service: checkout-service
+            env: dev
           annotations:
             summary: "Checkout failures detected"
             description: "Checkout service has at least 5 failures in 5 minutes."
@@ -154,6 +159,7 @@ spec:
             incident_type: db_slowness
             service: cart-service
             dependency: redis-cart
+            env: dev
           annotations:
             summary: "Redis operation latency is high"
             description: "Redis P95 operation latency exceeds 300ms."
@@ -174,6 +180,49 @@ spec:
             severity: critical
             category: application
             service: frontend
+            env: dev
           annotations:
             summary: "Frontend health check failed"
             description: "Frontend HTTP health check is failing."
+
+    # ==========================================
+    # 7. WORKLOAD CPU & MEMORY (cAdvisor/kube-state-metrics)
+    # ==========================================
+    - name: application.workload-resource
+      interval: 30s
+      rules:
+        - alert: AIOpsWorkloadCpuHigh
+          expr: |-
+            sum by (namespace, pod, container) (
+              rate(container_cpu_usage_seconds_total{
+                namespace="microservices-dev",
+                container!="",
+                container!="POD"
+              }[5m])
+            ) > 0.8
+          for: 2m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: cpu_stress
+          annotations:
+            summary: "High CPU usage on workload pod"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using more than 0.8 CPU cores."
+
+        - alert: AIOpsWorkloadMemoryHigh
+          expr: |-
+            container_memory_working_set_bytes{
+              namespace="microservices-dev",
+              container!="",
+              container!="POD"
+            } > 209715200
+          for: 2m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: memory_leak
+          annotations:
+            summary: "High memory usage on workload container"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is using more than 200 MiB memory."

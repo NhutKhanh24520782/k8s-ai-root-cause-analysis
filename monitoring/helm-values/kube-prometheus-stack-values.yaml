@@ -67,6 +67,12 @@ alertmanager:
 
       routes:
         - matchers:
+            - category="application"
+            - env="dev"
+          receiver: rca-webhook
+          continue: true
+
+        - matchers:
             - category="infrastructure"
           receiver: infrastructure-slack
 
@@ -76,6 +82,11 @@ alertmanager:
 
     receivers:
       - name: default
+
+      - name: rca-webhook
+        webhook_configs:
+          - url: 'http://rca-api.ml-stack.svc.cluster.local:8000/alertmanager'
+            send_resolved: true
 
       - name: infrastructure-slack
         slack_configs:
