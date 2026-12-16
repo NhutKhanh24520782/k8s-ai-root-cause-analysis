@@ -25,10 +25,17 @@ monitoring/
 ├── README.md
 ├── helm-values/
 │   └── kube-prometheus-stack-values.yaml
+├── prometheus-rules/
+│   ├── dev/
+│   │   ├── application-rules.yaml
+│   │   └── infra-rules.yaml
+│   └── staging/
 └── grafana-dashboards/
     ├── microservices-overview.json
     └── rca-model-monitoring.json
 ```
+
+Prometheus alert rules are maintained as `PrometheusRule` manifests in `prometheus-rules/`, grouped by environment.
 
 ---
 
@@ -48,6 +55,27 @@ kubectl get pods,svc -n microservices
 
 ## 4. Deploy the Monitoring Stack
 
+### Configure Slack webhooks ()
+
+The Alertmanager configuration uses two Slack Incoming Webhooks: one for infrastructure alerts and one for application alerts. Create two local files containing the respective webhook URLs (one URL per file). Keep these files outside the repository and restrict access to them; do not commit webhook URLs [Tutorial: how to get Webhook URL of Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
+
+Create the `slack-webhooks` Secret in the `monitoring` namespace. The Secret keys must be `infra-url` and `app-url`, as referenced by the Alertmanager configuration:
+
+```bash
+kubectl create namespace monitoring \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl create secret generic slack-webhooks \
+  --namespace monitoring \
+  --from-file=infra-url="<URL>" \
+  --from-file=app-url="<URL>" \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Replace the example file paths with the paths to your local files. Create or update this Secret before installing or upgrading the Helm release. The values file mounts it into Alertmanager and reads the two keys as API URLs.
+
+### Install or upgrade the Helm release
+
 ```bash
 helm repo add prometheus-community \
   https://prometheus-community.github.io/helm-charts
@@ -66,6 +94,22 @@ Verify pods and services in `monitoring`:
 ```bash
 kubectl get pods,svc -n monitoring
 ```
+
+### Apply Prometheus alert rules
+
+After the monitoring stack is installed and its `PrometheusRule` CRD is available, apply the rule manifests recursively:
+
+```bash
+kubectl wait \
+  --for=condition=Established \
+  crd/prometheusrules.monitoring.coreos.com \
+  --timeout=120s
+
+kubectl apply --recursive -f monitoring/prometheus-rules/
+kubectl get prometheusrules -n monitoring
+```
+
+The Alertmanager routes alerts with `category: infrastructure` or `category: application` to their corresponding Slack webhook. Application alerts should include a `service` label so the Slack message can identify the affected service.
 
 ---
 

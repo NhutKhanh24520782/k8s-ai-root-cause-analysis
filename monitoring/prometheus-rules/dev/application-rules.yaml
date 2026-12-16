@@ -1,0 +1,179 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: application-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+
+spec:
+  groups:
+
+    # ==========================================
+    # 1. HTTP
+    # ==========================================
+    - name: application.http
+      interval: 30s
+      rules:
+        - alert: HighHTTPErrorRate
+          expr: |
+            (
+              sum by (service_name) (
+                rate(http_server_request_duration_seconds_count{
+                  namespace="microservices-dev",
+                  http_response_status_code=~"5.."
+                }[5m])
+              )
+              /
+              sum by (service_name) (
+                rate(http_server_request_duration_seconds_count{
+                  namespace="microservices-dev"
+                }[5m])
+              )
+            ) > 0.1
+          for: 3m
+          labels:
+            severity: critical
+            category: application
+          annotations:
+            summary: "High HTTP 5xx error rate"
+            description: "Service {{ $labels.service_name }} has HTTP 5xx error rate above 10%."
+
+        - alert: HighP95Latency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (service_name, le) (
+                rate(http_server_request_duration_seconds_bucket{
+                  namespace="microservices-dev"
+                }[5m])
+              )
+            ) > 2
+          for: 3m
+          labels:
+            severity: warning
+            category: application
+            incident_type: network_latency
+          annotations:
+            summary: "High P95 HTTP latency"
+            description: "Service {{ $labels.service_name }} P95 latency exceeds 2 seconds."
+
+    # ==========================================
+    # 2. GRPC
+    # ==========================================
+    - name: application.grpc
+      interval: 30s
+      rules:
+        - alert: HighGRPCErrorRate
+          expr: |
+            (
+              sum by (service_name) (
+                rate(rpc_server_requests_total{
+                  namespace="microservices-dev",
+                  grpc_response_status_code!="0"
+                }[5m])
+              )
+              /
+              sum by (service_name) (
+                rate(rpc_server_requests_total{
+                  namespace="microservices-dev"
+                }[5m])
+              )
+            ) > 0.1
+          for: 3m
+          labels:
+            severity: critical
+            category: application
+          annotations:
+            summary: "High gRPC error rate"
+            description: "Service {{ $labels.service_name }} has gRPC error rate above 10%."
+
+    # ==========================================
+    # 3. PAYMENT
+    # ==========================================
+    - name: application.payment
+      rules:
+        - alert: PaymentFailure
+          expr: |
+            sum(
+              increase(payment_failures_total{
+                namespace="microservices-dev"
+              }[5m])
+            ) >= 5
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            incident_type: payment_failure
+            service: payment-service
+          annotations:
+            summary: "Payment failures detected"
+            description: "Payment service has at least 5 failures in 5 minutes."
+
+    # ==========================================
+    # 4. CHECKOUT
+    # ==========================================
+    - name: application.checkout
+      rules:
+        - alert: CheckoutFailure
+          expr: |
+            sum(
+              increase(checkout_failures_total{
+                namespace="microservices-dev"
+              }[5m])
+            ) >= 5
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            service: checkout-service
+          annotations:
+            summary: "Checkout failures detected"
+            description: "Checkout service has at least 5 failures in 5 minutes."
+
+    # ==========================================
+    # 5. REDIS / CART
+    # ==========================================
+    - name: application.redis
+      rules:
+        - alert: AIOpsRedisOperationSlow
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(redis_operation_duration_seconds_bucket{
+                  namespace="microservices-dev"
+                }[5m])
+              )
+            ) > 0.3
+          for: 2m
+          labels:
+            severity: warning
+            category: application
+            incident_type: db_slowness
+            service: cart-service
+            dependency: redis-cart
+          annotations:
+            summary: "Redis operation latency is high"
+            description: "Redis P95 operation latency exceeds 300ms."
+
+    # ==========================================
+    # 6. FRONTEND HEALTH
+    # Requires Blackbox Exporter
+    # ==========================================
+    - name: application.frontend
+      rules:
+        - alert: FrontendUnavailable
+          expr: |
+            probe_success{
+              namespace="monitoring"
+            } == 0
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            service: frontend
+          annotations:
+            summary: "Frontend health check failed"
+            description: "Frontend HTTP health check is failing."
