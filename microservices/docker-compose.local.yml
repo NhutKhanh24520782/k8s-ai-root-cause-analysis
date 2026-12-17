@@ -83,26 +83,3 @@ services:
       context: ./services/loadgenerator
       platforms:
         - linux/amd64
-
-  aiops-workflow:
-    image: python:3.11-slim
-    build:
-      context: ..
-      dockerfile: Dockerfile.aiops
-      platforms:
-        - linux/amd64
-    environment:
-      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
-      - SERVICE_NAME=recommendation-service
-      - NAMESPACE=microservices-dev
-      - FAULT_DURATION=120
-      - STEP_INTERVAL=15
-      - RCA_URL=http://rca-api:8000
-      - PROM_URL=http://prometheus:9090
-      - MODE=full
-    volumes:
-      - ../scripts:/workspace/scripts
-    depends_on:
-      - rca-api
-    command: ["python", "/workspace/scripts/aiops_workflow.py"]
-    restart: "no"

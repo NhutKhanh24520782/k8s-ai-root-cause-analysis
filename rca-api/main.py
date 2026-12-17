@@ -171,7 +171,7 @@ def _query_prometheus_range(prom_url: str, promql: str, start: int, end: int, st
         raise RuntimeError(f"Prometheus query error: {e}")
 
 
-_POD_HASH_RE = re.compile(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$")
+_POD_HASH_RE = re.compile(r"-[a-z0-9]{5,10}-[a-z0-9]{5}$")
 
 
 def _pod_to_service(pod: str) -> str:
@@ -184,14 +184,14 @@ def _is_valid_namespace(ns: str) -> bool:
     return bool(re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", ns))
 
 
-def _extract_series(body: dict) -> dict[str, dict[int, float]]:
+def _extract_series(body: dict, label_key: str = "pod") -> dict[str, dict[int, float]]:
     """Convert Prometheus query_range matrix result to {service: {ts: value}}."""
     series_map: dict[str, dict[int, float]] = {}
     for item in body.get("data", {}).get("result", []):
-        pod = item.get("metric", {}).get("pod", "")
-        if not pod:
+        raw_label = item.get("metric", {}).get(label_key, "")
+        if not raw_label:
             continue
-        service = _pod_to_service(pod)
+        service = _pod_to_service(raw_label) if label_key == "pod" else raw_label
         if service in ("load-generator", "rca-api"):
             continue
         ts_values = series_map.setdefault(service, {})
@@ -224,22 +224,36 @@ def _build_samples_from_prometheus(
         f'sum by (pod) (container_memory_working_set_bytes'
         f'{{namespace="{namespace}",container!="",container!="POD"}})'
     )
+    err_q = (
+        f'1 - clamp_max(max by (deployment) (kube_deployment_status_replicas_available'
+        f'{{namespace="{namespace}"}}), 1)'
+    )
 
     cpu_data = _extract_series(_query_prometheus_range(prom_url, cpu_q, start, end, step))
     mem_data = _extract_series(_query_prometheus_range(prom_url, mem_q, start, end, step))
+    err_data = _extract_series(
+        _query_prometheus_range(prom_url, err_q, start, end, step), label_key="deployment"
+    )
 
-    timestamps = sorted({ts for svc in cpu_data.values() for ts in svc.keys()})
+    timestamps = sorted(
+        {ts for data in (cpu_data, mem_data, err_data) for svc in data.values() for ts in svc.keys()}
+    )
     if not timestamps:
         raise RuntimeError(f"No Prometheus samples found in namespace '{namespace}' for {start}..{end}.")
 
-    services = sorted(set(cpu_data.keys()) | set(mem_data.keys()))
+    services = sorted(set(cpu_data.keys()) | set(mem_data.keys()) | set(err_data.keys()))
     if metric_keys is None:
-        metric_keys = [f"{svc}_cpu" for svc in services] + [f"{svc}_mem" for svc in services]
+        metric_keys = (
+            [f"{svc}_cpu" for svc in services]
+            + [f"{svc}_mem" for svc in services]
+            + [f"{svc}_error" for svc in services]
+        )
 
     # Build carry-forward lookup: for each service, sorted list of (ts, value).
     # Missing samples use the last known value instead of 0.0 to avoid false anomalies.
     cpu_series = {svc: sorted(data.items()) for svc, data in cpu_data.items()}
     mem_series = {svc: sorted(data.items()) for svc, data in mem_data.items()}
+    err_series = {svc: sorted(data.items()) for svc, data in err_data.items()}
 
     def _carry_forward(series: dict[str, list[tuple[int, float]]], svc: str, ts: int) -> float:
         points = series.get(svc, [])
@@ -264,6 +278,9 @@ def _build_samples_from_prometheus(
             elif key.endswith("_mem"):
                 svc = key[:-4]
                 metrics[key] = _carry_forward(mem_series, svc, ts)
+            elif key.endswith("_error"):
+                svc = key[:-6]
+                metrics[key] = _carry_forward(err_series, svc, ts)
         samples.append({"time": ts, "metrics": metrics})
 
     return samples, metric_keys
@@ -411,13 +428,13 @@ def _process_alertmanager_alert(
         # Extract alert info inside try so errors are caught by the except block
         labels = alert.labels
         namespace = labels.namespace or "microservices-dev"
-        service = labels.service or labels.pod or "unknown"
+        service = labels.service or (_pod_to_service(labels.pod) if labels.pod else "") or "unknown"
         env = labels.env or "dev"
         alert_name = labels.alertname or "unknown"
         starts_at = alert.startsAt
 
-        # Dedup key by alertname/namespace (not fingerprint, so each pod fires once)
-        dedup_key = f"{alert_name}/{namespace}"
+        # Dedup key by alertname/namespace/service so distinct services are never skipped
+        dedup_key = f"{alert_name}/{namespace}/{service}"
         if _is_duplicate(dedup_key):
             ALERTMANAGER_DEDUP_SKIPPED.inc()
             print(f"   [INFO] Skipping duplicate alert {dedup_key} (within {_DEDUP_TTL_SECONDS}s)")

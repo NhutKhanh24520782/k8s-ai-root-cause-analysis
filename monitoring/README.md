@@ -9,9 +9,9 @@ This directory contains the Helm values and Grafana dashboards for the observabi
 | Component | Purpose |
 |---|---|
 | `kube-prometheus-stack` | Helm chart bundling Prometheus Operator, Prometheus, Grafana, Alertmanager, `kube-state-metrics`, and `node-exporter` |
-| **Prometheus** | Collects cluster, node, pod, and container metrics across namespaces (`monitoring`, `microservices`) |
+| **Prometheus** | Collects cluster, node, pod, and container metrics across namespaces (`monitoring`, `microservices-dev`, `microservices-staging`, `microservices-prod`) |
 | **Grafana** | Visualizes microservice resource utilization and cluster health |
-| **cAdvisor / kubelet** | Exposes container CPU, memory, and pod network metrics for `microservices` workloads |
+| **cAdvisor / kubelet** | Exposes container CPU, memory, and pod network metrics for workload namespaces |
 | **kube-state-metrics** | Exposes Kubernetes Deployment/Pod readiness, availability, and restart counts |
 
 > **Note on Application Metrics:** The current Online Boutique microservices communicate primarily over gRPC (`frontend` HTTP `:8080` with `/_healthz`; backend services via gRPC) and do not expose a Prometheus `/metrics` endpoint out of the box. Therefore, `prometheus.additionalServiceMonitors` in `helm-values/kube-prometheus-stack-values.yaml` is intentionally empty (`[]`) to avoid failing scrape targets. When OpenTelemetry Collector or `/metrics` instrumentation is added later, add matching `ServiceMonitor` definitions there.
@@ -29,7 +29,7 @@ monitoring/
 │   ├── dev/
 │   │   ├── application-rules.yaml
 │   │   └── infra-rules.yaml
-│   └── staging/
+├── test-slack.yaml
 └── grafana-dashboards/
     ├── microservices-overview.json
     └── rca-model-monitoring.json
@@ -42,20 +42,20 @@ Prometheus alert rules are maintained as `PrometheusRule` manifests in `promethe
 ## 3. Prerequisites
 
 - Accessible Amazon EKS cluster with `kubectl` and `helm` (>= 3.14) configured.
-- `microservices` namespace and workloads deployed via `kubectl apply -k kubernetes/overlays/dev` (or ArgoCD).
+- Dev workloads deployed in `microservices-dev` via `kubectl apply -k kubernetes/overlays/dev` (or ArgoCD).
 
 Verify the cluster and workloads:
 
 ```bash
 kubectl get nodes
-kubectl get pods,svc -n microservices
+kubectl get pods,svc -n microservices-dev
 ```
 
 ---
 
 ## 4. Deploy the Monitoring Stack
 
-### Configure Slack webhooks ()
+### Configure Slack webhooks
 
 The Alertmanager configuration uses two Slack Incoming Webhooks: one for infrastructure alerts and one for application alerts. Create two local files containing the respective webhook URLs (one URL per file). Keep these files outside the repository and restrict access to them; do not commit webhook URLs [Tutorial: how to get Webhook URL of Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
 
@@ -121,12 +121,12 @@ The Alertmanager routes alerts with `category: infrastructure` or `category: app
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
-Open `http://localhost:9090` and verify metrics for the `microservices` namespace:
+Open `http://localhost:9090` and verify metrics for the `microservices-dev` namespace:
 
 ```promql
-kube_deployment_status_replicas_ready{namespace="microservices"}
-sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="microservices",container!="",container!="POD"}[5m]))
-sum by (pod) (container_memory_working_set_bytes{namespace="microservices",container!="",container!="POD"})
+kube_deployment_status_replicas_ready{namespace="microservices-dev"}
+sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="microservices-dev",container!="",container!="POD"}[5m]))
+sum by (pod) (container_memory_working_set_bytes{namespace="microservices-dev",container!="",container!="POD"})
 ```
 
 ### Grafana
@@ -162,6 +162,7 @@ Import `monitoring/grafana-dashboards/microservices-overview.json` via **Dashboa
 | Prometheus evaluation interval | `15s` |
 | Prometheus retention | `7d` |
 | Grafana persistence | `10Gi` (`gp2`) |
+| Grafana deployment strategy | `Recreate` (PVC is `ReadWriteOnce`) |
 | Alertmanager | Enabled |
 | `kube-state-metrics` | Enabled |
 | `node-exporter` | Enabled |
@@ -169,208 +170,170 @@ Import `monitoring/grafana-dashboards/microservices-overview.json` via **Dashboa
 
 ---
 
-## 7. AIOps RCA Webhook
+## 7. Quy trình AIOps: inject → alert → RCA predict → Slack
 
-### 7.1 Luồng xử lý
+Runbook này hiện áp dụng cho `dev`: workload và RCA API ở `microservices-dev`; Prometheus và Alertmanager ở `monitoring`.
 
-```
-PrometheusRule (category=application, env=dev)
-        │
-        ▼
-Alertmanager (namespace: monitoring)
-        │  route: category=application AND env=dev → rca-webhook (continue: true)
-        ▼
-RCA API POST /alertmanager (namespace: ml-stack, service: rca-api)
-        │  BackgroundTasks: đợi 30-60s sau startsAt
-        ▼
-Query Prometheus (baseline + fault window)
-        │
-        ▼
-Gọi /predict (XGBoost model)
-        │
-        ▼
-Gửi Slack (kết quả RCA, không phải alert thô)
-```
+### 7.1 Luồng và hành vi Slack
 
-### 7.2 Triển khai
+1. `eks_inject_fault.py` / `run_aiops_e2e.py` inject lỗi vào một service Online Boutique bất kỳ (CPU stress, memory, scale-to-0, tc netem); cAdvisor và kube-state-metrics cung cấp metric cho Prometheus.
+2. Rule trong `prometheus-rules/dev/application-rules.yaml` phát alert (xem bảng 7.5), mỗi alert có label `service` suy ra từ tên pod/deployment.
+3. Alertmanager route các alert có `category="application"` và `env="dev"` tới RCA API tại `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager`.
+4. Route có `continue: true`: Alertmanager vừa gửi alert tới RCA API, vừa tiếp tục gửi alert thô tới receiver `application-slack`.
+5. RCA API dự kiến query Prometheus, gọi model prediction rồi gửi một tin Slack RCA riêng bằng `SLACK_WEBHOOK_URL`.
 
-#### Bước 1: Tạo Secret Slack webhook cho RCA API
+Vì vậy, tin Slack dạng “High CPU usage…” chỉ xác nhận receiver Slack thô hoạt động; **không** xác nhận RCA API đã nhận webhook, chạy model hoặc gửi kết quả dự đoán.
+
+### 7.2 Chuẩn bị cấu hình dev
+
+RCA API cần Secret `slack-webhook-secret` trong chính namespace `microservices-dev`, với key `webhook_url`. Tạo file chỉ chứa webhook URL, lưu ngoài repository, rồi áp dụng Secret:
 
 ```bash
-kubectl create namespace ml-stack --dry-run=client -o yaml | kubectl apply -f -
-
 kubectl create secret generic slack-webhook-secret \
-  --namespace ml-stack \
-  --from-literal=webhook_url="<SLACK_WEBHOOK_URL>" \
+  --namespace microservices-dev \
+  --from-file=webhook_url="<PATH_TO_PRIVATE_FILE>" \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-> **Lưu ý:** Không commit webhook URL vào repository. Lưu file chứa URL ngoài repo và hạn chế quyền truy cập.
+Nếu RCA API chưa được triển khai ở dev, áp dụng overlay sau khi tạo Secret:
 
-#### Bước 2: Cập nhật Helm release cho Alertmanager
+```bash
+kubectl apply -k kubernetes/overlays/dev
+```
+
+Đảm bảo RCA API, service và endpoint đã sẵn sàng:
+
+```bash
+kubectl get pods,svc,endpoints -n microservices-dev -l app=rca-api
+kubectl rollout status deployment/rca-api -n microservices-dev --timeout=120s
+```
+
+Alertmanager dùng Secret riêng `slack-webhooks` trong `monitoring` cho hai kênh alert thô (`infra-url`, `app-url`). Không commit hoặc in webhook URL ra log/terminal.
+
+Áp dụng cấu hình monitoring bằng chart version đang dùng:
 
 ```bash
 helm upgrade --install kube-prometheus-stack \
   prometheus-community/kube-prometheus-stack \
   --namespace monitoring \
-  --create-namespace \
+  --version 96.3.0 \
   --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
-  --wait
+  --wait \
+  --timeout 10m
 ```
 
-#### Bước 3: Áp dụng Prometheus alert rules (dev)
+Grafana dùng PVC EBS `gp2` với access mode `ReadWriteOnce`; values đặt `grafana.deploymentStrategy.type: Recreate`. Nếu nâng cấp Deployment cũ báo `rollingUpdate: Forbidden` khi chuyển sang `Recreate`, kiểm tra release trước khi retry:
+
+```bash
+helm list -n monitoring
+helm history kube-prometheus-stack -n monitoring --max 10
+```
+
+Không chạy đồng thời nhiều thao tác Helm và không xóa PVC hoặc Helm release Secret để xử lý lỗi rollout. Với Deployment cũ có strategy `RollingUpdate`, có thể cần thay strategy live một lần sau khi lệnh Helm thất bại:
+
+```bash
+kubectl patch deployment kube-prometheus-stack-grafana -n monitoring \
+  --type=json \
+  -p='[{"op":"replace","path":"/spec/strategy","value":{"type":"Recreate"}}]'
+```
+
+Áp dụng alert rules dev:
 
 ```bash
 kubectl wait \
   --for=condition=Established \
   crd/prometheusrules.monitoring.coreos.com \
   --timeout=120s
-
 kubectl apply --recursive -f monitoring/prometheus-rules/dev/
 kubectl get prometheusrules -n monitoring
 ```
 
-#### Bước 4: Deploy RCA API với env mới
+### 7.3 Inject CPU và đợi alert
+
+Rule dev dùng rate window 5 phút cộng `for: 2m`; injection ngắn hơn 7 phút có thể kết thúc trước khi alert firing. Dùng ít nhất `420` giây; `480` giây trở lên giúp có thời gian cho scrape/evaluation:
 
 ```bash
-kubectl apply -k kubernetes/overlays/dev
-kubectl rollout status deployment/rca-api -n ml-stack --timeout=120s
-```
-
-### 7.3 Kiểm tra từng bước
-
-#### Kiểm tra Alertmanager có receiver `rca-webhook`:
-
-```bash
-kubectl get secret alertmanager-kube-prometheus-stack -n monitoring -o jsonpath='{.data.alertmanager\.yaml}' | base64 -d | grep -A5 rca-webhook
-```
-
-Hoặc truy cập Alertmanager UI:
-```bash
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
-```
-Truy cập `http://localhost:9093` → Status → Route → xem `rca-webhook` receiver.
-
-#### Kiểm tra log RCA API:
-
-```bash
-kubectl logs -n ml-stack deployment/rca-api -f
-```
-
-#### Test endpoint `/alertmanager` với payload giả:
-
-```bash
-curl -X POST http://localhost:8000/alertmanager \
-  -H "Content-Type: application/json" \
-  -d '{
-    "receiver": "rca-webhook",
-    "status": "firing",
-    "alerts": [
-      {
-        "status": "firing",
-        "labels": {
-          "alertname": "AIOpsWorkloadCpuHigh",
-          "service": "recommendation-service",
-          "namespace": "microservices-dev",
-          "env": "dev",
-          "severity": "warning",
-          "category": "application",
-          "incident_type": "cpu_stress"
-        },
-        "annotations": {
-          "summary": "High CPU usage on workload pod",
-          "description": "Pod recommendation-service-xxx is using more than 0.8 CPU cores."
-        },
-        "startsAt": "2026-12-16T22:00:00Z",
-        "fingerprint": "test-fingerprint-12345",
-        "generatorURL": "http://prometheus.monitoring.svc.cluster.local:9090/graph"
-      }
-    ],
-    "groupLabels": {},
-    "commonLabels": {},
-    "commonAnnotations": {},
-    "externalURL": "http://alertmanager.monitoring.svc.cluster.local:9093",
-    "version": "0.25.0",
-    "groupKey": "test-group"
-  }'
-```
-
-**Kết quả mong đợi:**
-- HTTP 200: `{"status": "accepted", "firing_alerts": 1}`
-- Log RCA API: xử lý alert, query Prometheus, gọi `/predict`, gửi Slack
-- Slack nhận tin nhắn RCA với top root causes + confidence
-
-### 7.4 Quy trình test end-to-end
-
-```bash
-# Terminal 1: Port-forward RCA API
-kubectl port-forward -n ml-stack svc/rca-api 8000:8000
-
-# Terminal 2: Port-forward Prometheus
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
-
-# Terminal 3: Chạy inject-only để tạo sự cố
-export SLACK_WEBHOOK_URL="<SLACK_WEBHOOK_URL>"
-python scripts/aiops_workflow.py \
-  --service recommendation-service \
+python scripts/fault_injection/eks_inject_fault.py \
   --namespace microservices-dev \
-  --duration 120 \
-  --mode inject-only \
-  --yes
-
-# Terminal 4: Gửi alert giả đến RCA API (hoặc đợi PrometheusRule fire)
-curl -X POST http://localhost:8000/alertmanager \
-  -H "Content-Type: application/json" \
-  -d '{
-    "receiver": "rca-webhook",
-    "status": "firing",
-    "alerts": [{
-      "status": "firing",
-      "labels": {
-        "alertname": "AIOpsWorkloadCpuHigh",
-        "service": "recommendation-service",
-        "namespace": "microservices-dev",
-        "env": "dev",
-        "severity": "warning",
-        "category": "application",
-        "incident_type": "cpu_stress"
-      },
-      "annotations": {},
-      "startsAt": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-      "fingerprint": "e2e-test-$(date +%s)",
-      "generatorURL": "http://localhost:9090/graph"
-    }],
-    "groupLabels": {},
-    "commonLabels": {},
-    "commonAnnotations": {},
-    "externalURL": "http://localhost:9093",
-    "version": "0.25.0",
-    "groupKey": "e2e-test"
-  }'
+  --service frontend \
+  --fault cpu_stress \
+  --duration 480
 ```
 
-Sau khi xong, kiểm tra:
-- Slack: nhận tin nhắn RCA (không phải alert thô)
-- Log RCA API: `processing`, `success` hoặc `error`
-- Deployment `recommendation-service` được restore về trạng thái bình thường
+Lệnh chờ stress hoàn tất khoảng 480 giây. Pod image không có shell thì script dùng ephemeral debug container; máy chạy script cần `kubectl` được cấu hình đúng và quyền `pods/exec` hoặc `pods/ephemeralcontainers`. Nếu cần chủ động restart deployment để dọn sự cố:
 
-### 7.5 Mở rộng sang staging/prod
+```bash
+python scripts/fault_injection/eks_inject_fault.py \
+  --namespace microservices-dev \
+  --service frontend \
+  --restore
+```
 
-| Môi trường | Thư mục rule | Label `env` | Route Alertmanager |
+Port-forward Prometheus và kiểm tra alert:
+
+```bash
+kubectl port-forward -n monitoring \
+  svc/kube-prometheus-stack-prometheus 9090:9090
+```
+
+Trong Prometheus UI, truy vấn:
+
+```promql
+ALERTS{alertname="AIOpsWorkloadCpuHigh",namespace="microservices-dev",alertstate="firing"}
+```
+
+Chỉ tiếp tục kiểm tra đường RCA khi alert có trạng thái `firing`.
+
+### 7.4 Xác minh từng hop
+
+Kiểm tra Alertmanager đang trỏ tới namespace đúng mà không in các webhook Slack:
+
+```bash
+kubectl get secret alertmanager-kube-prometheus-stack -n monitoring \
+  -o jsonpath='{.data.alertmanager\.yaml}' |
+  base64 -d |
+  grep -Eo 'http://rca-api\.[^:]+\.svc\.cluster\.local:8000/alertmanager'
+```
+
+Kết quả dev cần là `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager`. Kiểm tra log cả Alertmanager lẫn RCA API:
+
+```bash
+kubectl logs -n monitoring alertmanager-kube-prometheus-stack-alertmanager-0 \
+  -c alertmanager --since=15m |
+  grep -Ei 'rca-webhook|notify failed|lookup rca-api|timeout'
+
+kubectl logs -n microservices-dev deployment/rca-api --since=15m |
+  grep -Ei 'POST /alertmanager|Received Alertmanager|Processing alert|RCA prediction|Slack notification|Error processing'
+```
+
+`POST /alertmanager` trả HTTP 200 chỉ xác nhận payload được nhận và đưa vào background task; cần log xử lý thành công và log gửi Slack để xác nhận predict end-to-end. Tạo alert giả trực tiếp bằng `curl` chỉ kiểm tra HTTP acceptance, không thay thế test qua Prometheus/Alertmanager.
+
+### 7.5 Bảng lỗi → alert và test tự động
+
+`scripts/fault_injection/run_aiops_e2e.py` chạy trọn luồng inject → chờ alert → chờ log RCA/Slack → restore (chỉ cần `kubectl`):
+
+```bash
+python scripts/fault_injection/run_aiops_e2e.py --fault webhook          # alert giả -> rca-api (nhanh nhất)
+python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress
+python scripts/fault_injection/run_aiops_e2e.py --fault memory_leak
+python scripts/fault_injection/run_aiops_e2e.py --fault payment_failure
+python scripts/fault_injection/run_aiops_e2e.py --fault db_slowness
+python scripts/fault_injection/run_aiops_e2e.py --fault network_latency
+```
+
+| Lỗi | Cách inject | Alert | Thời gian đến alert |
 |---|---|---|---|
-| dev | `monitoring/prometheus-rules/dev/` | `dev` | `category=application AND env=dev` |
-| staging | `monitoring/prometheus-rules/staging/` | `staging` | `category=application AND env=staging` |
-| prod | `monitoring/prometheus-rules/prod/` | `prod` | `category=application AND env=prod` |
+| `cpu_stress`, `db_slowness` (redis-cart) | CPU burn trong pod | `AIOpsWorkloadCpuHigh` | ~7 phút |
+| `memory_leak` | giữ 256 MiB | `AIOpsWorkloadMemoryHigh` | ~3 phút |
+| `payment_failure` | scale `payment-service` về 0 | `AIOpsDeploymentUnavailable` | ~2 phút |
+| `network_latency` | `tc netem delay 1500ms` (probe fail) | `AIOpsDeploymentUnavailable` | ~3 phút |
 
-Đối với staging/prod:
-1. Tạo thư mục rule mới trong `monitoring/prometheus-rules/<env>/`
-2. Thêm label `env: <env>` vào các rule
-3. Thêm route tương ứng trong `kube-prometheus-stack-values.yaml` (trước route Slack hiện có)
-4. Deploy RCA API vào namespace tương ứng, cập nhật `PROMETHEUS_URL` và `SLACK_WEBHOOK_URL`
+Tất cả dùng metric có sẵn của cAdvisor/kube-state-metrics nên áp dụng cho mọi service (`--service`). Script thoát 0 chỉ khi alert firing **và** rca-api log `Slack notification sent`. Model trả `fault`/`normal` kèm `suspected_services`; kết quả `normal` với lỗi yếu/ngắn là đầu ra hợp lệ của model.
 
-### 7.6 Ràng buộc
+### 7.6 Giới hạn hiện tại cần biết
 
-- Không commit secret/webhook URL vào repository.
-- Không sửa logic model trong `rca-api/inference.py` hoặc `ml/src/predict_xgboost.py`.
-- Chỉ tác động môi trường `dev`, giữ nguyên cấu hình Slack hiện có.
-- Namespace/env đọc từ label của alert, không hard-code trong code.
+- Online Boutique không xuất metric HTTP/gRPC ứng dụng, nên các rule dựa trên `http_server_*`, `rpc_server_*`, `payment_failures_total`... đã được loại bỏ; chỉ giữ rule dựa trên cAdvisor/kube-state-metrics.
+- rca-api khử trùng alert theo `alertname/namespace` trong 10 phút: chạy hai lần cùng loại lỗi trong khoảng này sẽ chỉ có một tin Slack RCA.
+- Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`.
+
+Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`. Muốn bật staging/prod, cần thêm rule labels và route/receiver tương ứng, đồng thời tạo Secret trong namespace `microservices-staging` hoặc `microservices-prod`.

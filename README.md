@@ -84,10 +84,8 @@ Main operational flow:
 ├── .github/workflows/        CI and promotion workflows
 ├── argocd/                   ArgoCD installation and Application / App-of-Apps manifests
 ├── kubernetes/
-│   ├── base/                 Shared Kustomize base manifests for microservices & redis-cart
-│   ├── overlays/             Environment overlays (dev, staging, prod)
-│   ├── postgres/             Legacy PostgreSQL manifests (unused by Online Boutique)
-│   └── microservices/        Legacy / manual deployment manifests
+│   ├── base/                 Shared Kustomize base manifests for microservices, redis-cart and rca-api
+│   └── overlays/             Environment overlays (dev, staging, prod)
 ├── microservices/
 │   ├── services/             Source code for the 12 microservices (Online Boutique)
 │   └── docker-compose*.yml   Local build and execution with Docker Compose
@@ -314,8 +312,15 @@ kubectl port-forward -n monitoring \
 Run an individual fault-injection script, for example:
 
 ```bash
-python scripts/fault_injection/inject_payment_failure.py
-python scripts/fault_injection/inject_payment_failure.py --restore
+python scripts/fault_injection/eks_inject_fault.py --service payment-service --fault service_down
+python scripts/fault_injection/eks_inject_fault.py --service payment-service --restore
+```
+
+End-to-end AIOps test (inject → alert → RCA predict → Slack → restore), see [scripts/fault_injection/README.md](scripts/fault_injection/README.md):
+
+```bash
+python scripts/fault_injection/run_aiops_e2e.py --fault webhook          # quick check
+python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress       # also: memory_leak, payment_failure, db_slowness, network_latency
 ```
 
 > **Live collection limitation:** `run_collection_cycle.py` currently has an empty `FAULT_SCRIPTS` map, so its automatic injection/restoration steps do not dispatch the individual scripts yet. Run the individual scripts and metrics collector manually until that mapping is implemented.
@@ -362,11 +367,13 @@ helm upgrade --install kube-prometheus-stack \
   prometheus-community/kube-prometheus-stack \
   --namespace monitoring \
   --create-namespace \
+  --version 96.3.0 \
   --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
-  --wait
+  --wait \
+  --timeout 10m
 ```
 
-
+For the dev fault-injection → Alertmanager → RCA prediction → Slack runbook and current limitations, see [monitoring/README.md](monitoring/README.md).
 
 Access Grafana:
 
@@ -416,12 +423,12 @@ kubectl get pods,svc -n microservices-dev
 | GitHub Actions CI/CD | Workflows ready |
 | ArgoCD App-of-Apps | Manifests ready |
 | Prometheus & Grafana | Configured |
-| Fault injection & data collection | Individual scripts ready; automated live-cycle routing incomplete |
+| Fault injection & data collection | Five fault types via `eks_inject_fault.py` / `run_aiops_e2e.py` on any Online Boutique service; automated dataset cycle (`run_collection_cycle.py`) still has an empty `FAULT_SCRIPTS` map |
 | ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
 | Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
 | FastAPI RCA API | Implemented (`main.py`, `Dockerfile`, `requirements.txt`) and enabled in Kustomize base & overlays (requires `rca-api` ECR repo & image push) |
-| Slack alert integration | Not implemented |
+| AIOps flow (inject → alert → rca-api predict → Slack) | Implemented for `dev`: rules on cAdvisor/kube-state-metrics → Alertmanager → `rca-api /alertmanager` → Prometheus window → XGBoost model → Slack RCA card. Verified on the dev cluster with `run_aiops_e2e.py`; see [monitoring/README.md](monitoring/README.md#7-quy-trình-aiops-inject--alert--rca-predict--slack) |
 | Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
 | Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
 
@@ -450,7 +457,7 @@ kubectl delete -f argocd/apps/microservices-staging.yaml --ignore-not-found
 kubectl delete -f argocd/apps/microservices-prod.yaml --ignore-not-found
 
 # Remove workloads and supporting namespaces.
-kubectl delete namespace microservices-dev microservices-staging microservices-prod monitoring ml-stack argocd --ignore-not-found
+kubectl delete namespace microservices-dev microservices-staging microservices-prod monitoring argocd --ignore-not-found
 
 cd terraform
 terraform destroy

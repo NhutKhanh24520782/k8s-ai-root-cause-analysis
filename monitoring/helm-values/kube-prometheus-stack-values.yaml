@@ -4,14 +4,15 @@
 grafana:
   enabled: true
   adminUser: admin
+  deploymentStrategy:
+    type: Recreate
+    rollingUpdate: null
   persistence:
     type: pvc
     enabled: true
     storageClassName: gp2
     accessModes:
       - ReadWriteOnce
-    deploymentStrategy:
-      type: Recreate
     size: 10Gi
     finalizers:
       - kubernetes.io/pvc-protection
@@ -85,7 +86,7 @@ alertmanager:
 
       - name: rca-webhook
         webhook_configs:
-          - url: 'http://rca-api.ml-stack.svc.cluster.local:8000/alertmanager'
+          - url: 'http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager'
             send_resolved: true
 
       - name: infrastructure-slack

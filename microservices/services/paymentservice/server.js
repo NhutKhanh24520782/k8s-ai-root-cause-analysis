@@ -17,6 +17,11 @@ const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
 
 const charge = require('./charge');
+const {
+  maybeInjectCpuStress,
+  maybeInjectMemoryLeak,
+  recordCharge
+} = require('./metrics');
 
 const logger = require('./logger')
 
@@ -39,13 +44,35 @@ class HipsterShopServer {
    * @param {*} callback  fn(err, ChargeResponse)
    */
   static ChargeServiceHandler(call, callback) {
+    let succeeded = false;
     try {
       logger.info(`PaymentService#Charge invoked with request ${JSON.stringify(call.request)}`);
+
+      maybeInjectCpuStress();
+      maybeInjectMemoryLeak();
+
+      const failureProbability = Number(process.env.FAULT_PROBABILITY || 1);
+      if (!Number.isFinite(failureProbability) || failureProbability < 0 || failureProbability > 1) {
+        throw new Error('FAULT_PROBABILITY must be between 0 and 1');
+      }
+      if (
+        process.env.SIMULATE_PAYMENT_FAILURE === 'true'
+        && Math.random() < failureProbability
+      ) {
+        const error = new Error('Injected payment failure');
+        error.code = grpc.status.UNAVAILABLE;
+        callback(error);
+        return;
+      }
+
       const response = charge(call.request);
+      succeeded = true;
       callback(null, response);
     } catch (err) {
       console.warn(err);
       callback(err);
+    } finally {
+      recordCharge(succeeded);
     }
   }
 

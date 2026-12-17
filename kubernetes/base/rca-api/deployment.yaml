@@ -3,13 +3,11 @@
 # The model is baked into the image (see rca-api/Dockerfile), so there is no
 # volume to mount: a new model means a new image tag.
 #
-# Not enabled yet: uncomment rca-api in kubernetes/base/kustomization.yaml and
-# in the overlays once CI builds and pushes the rca-api image to ECR.
+# Environment overlays set the namespace for this Deployment and Service.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rca-api
-  namespace: ml-stack
   labels:
     app: rca-api
     app.kubernetes.io/name: rca-api

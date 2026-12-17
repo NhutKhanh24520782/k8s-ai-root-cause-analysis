@@ -46,7 +46,7 @@ images:
 
   - name: rca-api
     newName: 274118253913.dkr.ecr.ap-southeast-1.amazonaws.com/rca-api
-    newTag: dev-20261217-1411
+    newTag: dev-20261217-1615
 
 patches:
   - patch: |-
