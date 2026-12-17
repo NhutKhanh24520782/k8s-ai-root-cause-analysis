@@ -212,21 +212,24 @@ def inject_memory_leak(
 
 
 def _set_argo_selfheal(namespace: str, enabled: bool) -> None:
-    """Toggle Argo CD selfHeal on the Application named after the namespace (best effort).
+    """Toggle Argo CD selfHeal on the root App-of-Apps and child Application (best effort).
 
-    With selfHeal on, Argo CD reverts `kubectl scale` within seconds, so the outage
-    would be too short to fire an alert. restore always re-enables it.
+    With selfHeal on, Argo CD reverts `kubectl scale` within seconds (and the root
+    App-of-Apps `ai-rca-root-app` would revert the child Application if not paused too).
+    `restore` always re-enables selfHeal on both.
     """
     patch = '{"spec":{"syncPolicy":{"automated":{"selfHeal":%s}}}}' % str(enabled).lower()
-    res = run_cmd(
-        ["kubectl", "patch", "application", namespace, "-n", "argocd", "--type", "merge", "-p", patch],
-        check=False,
-    )
+    apps = ("ai-rca-root-app", namespace) if not enabled else (namespace, "ai-rca-root-app")
     state = "enabled" if enabled else "disabled"
-    if res.returncode == 0:
-        print(f"[*] Argo CD selfHeal {state} for application {namespace}")
-    else:
-        print(f"[WARN] Could not set Argo CD selfHeal={enabled} (no Application {namespace}?): {res.stderr.strip()}")
+    for app_name in apps:
+        res = run_cmd(
+            ["kubectl", "patch", "application", app_name, "-n", "argocd", "--type", "merge", "-p", patch],
+            check=False,
+        )
+        if res.returncode == 0:
+            print(f"[*] Argo CD selfHeal {state} for application {app_name}")
+        else:
+            print(f"[WARN] Could not set Argo CD selfHeal={enabled} on {app_name}: {res.stderr.strip()}")
 
 
 def inject_service_down(namespace: str, service: str) -> None:

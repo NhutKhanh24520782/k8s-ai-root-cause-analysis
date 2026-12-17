@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # AIOps application alert rules (dev) for Online Boutique.
 #
 # Online Boutique services do not export application (HTTP/gRPC) Prometheus

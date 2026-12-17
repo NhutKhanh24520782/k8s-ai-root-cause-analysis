@@ -17,11 +17,11 @@ changing application code, and is detected by cAdvisor / kube-state-metrics aler
 
 | Fault (`--fault`) | Default target | Injection | Alert | Slack RCA |
 |---|---|---|---|---|
-| `cpu_stress` | `frontend` | CPU burn inside pod | `AIOpsWorkloadCpuHigh` (>0.3 core, 5m rate, 2m) | yes |
-| `memory_leak` | `recommendation-service` | Hold 256 MiB in pod | `AIOpsWorkloadMemoryHigh` (>200 MiB, 2m) | yes |
+| `cpu_stress` | `checkout-service` | CPU burn inside pod | `AIOpsWorkloadCpuHigh` (>0.15 core, 3m rate, 1m) | yes |
+| `memory_leak` | `recommendation-service` | Hold +175 MiB in pod | `AIOpsWorkloadMemoryHigh` (>180 MiB, 1m) | yes |
 | `payment_failure` | `payment-service` | Scale to 0 replicas | `AIOpsDeploymentUnavailable` (1m) | yes |
-| `db_slowness` | `redis-cart` | CPU starvation of Redis | `AIOpsWorkloadCpuHigh` | yes |
-| `network_latency` | `frontend` | `tc netem delay 1500ms` (probes fail → NotReady) | `AIOpsDeploymentUnavailable` | yes |
+| `db_slowness` | `redis-cart` | CPU starvation of Redis | `AIOpsWorkloadCpuHigh` (>0.15 core, 3m rate, 1m) | yes |
+| `network_latency` | `frontend` | `tc netem delay 2200ms` (probes fail → NotReady) | `AIOpsDeploymentUnavailable` (1m) | yes |
 
 Any scenario can be pointed at another service with `--service <deployment>`.
 
@@ -34,7 +34,8 @@ python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress --service che
 python scripts/fault_injection/run_aiops_e2e.py --fault memory_leak
 python scripts/fault_injection/run_aiops_e2e.py --fault payment_failure
 python scripts/fault_injection/run_aiops_e2e.py --fault db_slowness
-python scripts/fault_injection/run_aiops_e2e.py --fault network_latency
+python -u scripts/fault_injection/run_aiops_e2e.py --fault network_latency
+python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation.json
 python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress --restore-only   # cleanup
 
 # Low-level injector

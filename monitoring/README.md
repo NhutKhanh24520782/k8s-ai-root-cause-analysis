@@ -250,22 +250,22 @@ kubectl get prometheusrules -n monitoring
 
 ### 7.3 Inject CPU và đợi alert
 
-Rule dev dùng rate window 5 phút cộng `for: 2m`; injection ngắn hơn 7 phút có thể kết thúc trước khi alert firing. Dùng ít nhất `420` giây; `480` giây trở lên giúp có thời gian cho scrape/evaluation:
+Rule CPU dev dùng rate window 3 phút (`> 0.15` core) cộng `for: 1m`; dùng ít nhất `240` giây (`300` giây trở lên giúp có dư thời gian cho scrape/evaluation):
 
 ```bash
 python scripts/fault_injection/eks_inject_fault.py \
   --namespace microservices-dev \
-  --service frontend \
+  --service checkout-service \
   --fault cpu_stress \
-  --duration 480
+  --duration 300
 ```
 
-Lệnh chờ stress hoàn tất khoảng 480 giây. Pod image không có shell thì script dùng ephemeral debug container; máy chạy script cần `kubectl` được cấu hình đúng và quyền `pods/exec` hoặc `pods/ephemeralcontainers`. Nếu cần chủ động restart deployment để dọn sự cố:
+Lệnh chờ stress hoàn tất khoảng 300 giây. Pod image không có shell thì script dùng ephemeral debug container; máy chạy script cần `kubectl` được cấu hình đúng và quyền `pods/exec` hoặc `pods/ephemeralcontainers`. Nếu cần chủ động restart deployment để dọn sự cố:
 
 ```bash
 python scripts/fault_injection/eks_inject_fault.py \
   --namespace microservices-dev \
-  --service frontend \
+  --service checkout-service \
   --restore
 ```
 
@@ -318,22 +318,24 @@ python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress
 python scripts/fault_injection/run_aiops_e2e.py --fault memory_leak
 python scripts/fault_injection/run_aiops_e2e.py --fault payment_failure
 python scripts/fault_injection/run_aiops_e2e.py --fault db_slowness
-python scripts/fault_injection/run_aiops_e2e.py --fault network_latency
+python -u scripts/fault_injection/run_aiops_e2e.py --fault network_latency
+python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation.json
 ```
 
-| Lỗi | Cách inject | Alert | Thời gian đến alert |
-|---|---|---|---|
-| `cpu_stress`, `db_slowness` (redis-cart) | CPU burn trong pod | `AIOpsWorkloadCpuHigh` | ~7 phút |
-| `memory_leak` | giữ 256 MiB | `AIOpsWorkloadMemoryHigh` | ~3 phút |
-| `payment_failure` | scale `payment-service` về 0 | `AIOpsDeploymentUnavailable` | ~2 phút |
-| `network_latency` | `tc netem delay 1500ms` (probe fail) | `AIOpsDeploymentUnavailable` | ~3 phút |
+| Lỗi | Service mặc định | Cách inject | Alert | Thời gian đến alert |
+|---|---|---|---|---|
+| `cpu_stress` | `checkout-service` | CPU burn trong pod | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
+| `db_slowness` | `redis-cart` | CPU starvation trên Redis | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
+| `memory_leak` | `recommendation-service` | giữ `+175 MiB` RAM | `AIOpsWorkloadMemoryHigh` (`>180 MiB`, `for: 1m`) | ~2 phút |
+| `payment_failure` | `payment-service` | scale replicas `1 → 0` | `AIOpsDeploymentUnavailable` (`== 0`, `for: 1m`) | ~1.5 phút |
+| `network_latency` | `frontend` | `tc netem delay 2200ms` (readinessProbe fail) | `AIOpsDeploymentUnavailable` (`== 0`, `for: 1m`) | ~2 phút |
 
 Tất cả dùng metric có sẵn của cAdvisor/kube-state-metrics nên áp dụng cho mọi service (`--service`). Script thoát 0 chỉ khi alert firing **và** rca-api log `Slack notification sent`. Model trả `fault`/`normal` kèm `suspected_services`; kết quả `normal` với lỗi yếu/ngắn là đầu ra hợp lệ của model.
 
 ### 7.6 Giới hạn hiện tại cần biết
 
 - Online Boutique không xuất metric HTTP/gRPC ứng dụng, nên các rule dựa trên `http_server_*`, `rpc_server_*`, `payment_failures_total`... đã được loại bỏ; chỉ giữ rule dựa trên cAdvisor/kube-state-metrics.
-- rca-api khử trùng alert theo `alertname/namespace` trong 10 phút: chạy hai lần cùng loại lỗi trong khoảng này sẽ chỉ có một tin Slack RCA.
+- `rca-api` khử trùng alert theo `alertname/namespace/service` trong 10 phút: chạy hai lần cùng loại lỗi trên cùng một service trong khoảng này sẽ chỉ có một tin Slack RCA.
 - Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`.
 
 Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`. Muốn bật staging/prod, cần thêm rule labels và route/receiver tương ứng, đồng thời tạo Secret trong namespace `microservices-staging` hoặc `microservices-prod`.
