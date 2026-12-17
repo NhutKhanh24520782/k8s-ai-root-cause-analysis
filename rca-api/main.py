@@ -10,9 +10,9 @@ Run locally (from the rca-api/ directory, with the model in ml/models/xgboost/):
     uvicorn main:app --port 8000
 """
 
-import asyncio
 import json
 import os
+import re
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -120,9 +120,9 @@ def _is_duplicate(fingerprint: str) -> bool:
     return False
 
 
-def _mark_processed(fingerprint: str) -> None:
-    """Mark a fingerprint as processed."""
-    _DEDUP_CACHE[fingerprint] = time.time()
+def _mark_processed(key: str) -> None:
+    """Mark an alert key as processed."""
+    _DEDUP_CACHE[key] = time.time()
 
 
 def _parse_starts_at(starts_at: str) -> datetime:
@@ -171,14 +171,51 @@ def _query_prometheus_range(prom_url: str, promql: str, start: int, end: int, st
         raise RuntimeError(f"Prometheus query error: {e}")
 
 
+_POD_HASH_RE = re.compile(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$")
+
+
+def _pod_to_service(pod: str) -> str:
+    """Strip Kubernetes pod hash suffix (e.g. `-abc12345de-x7y8z`) to get service name."""
+    return _POD_HASH_RE.sub("", pod)
+
+
+def _is_valid_namespace(ns: str) -> bool:
+    """Validate Kubernetes namespace name (DNS-1123 label subset)."""
+    return bool(re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", ns))
+
+
+def _extract_series(body: dict) -> dict[str, dict[int, float]]:
+    """Convert Prometheus query_range matrix result to {service: {ts: value}}."""
+    series_map: dict[str, dict[int, float]] = {}
+    for item in body.get("data", {}).get("result", []):
+        pod = item.get("metric", {}).get("pod", "")
+        if not pod:
+            continue
+        service = _pod_to_service(pod)
+        if service in ("load-generator", "rca-api"):
+            continue
+        ts_values = series_map.setdefault(service, {})
+        for ts, val in item.get("values", []):
+            try:
+                ts = int(float(ts))
+                ts_values[ts] = ts_values.get(ts, 0.0) + float(val)
+            except (ValueError, TypeError):
+                continue
+    return series_map
+
+
 def _build_samples_from_prometheus(
     prom_url: str,
     namespace: str,
     start: int,
     end: int,
     step: int = 15,
+    metric_keys: Optional[List[str]] = None,
 ) -> tuple[List[Dict[str, Any]], List[str]]:
     """Build RCA API MetricSample list from Prometheus cAdvisor CPU & Memory metrics."""
+    if not _is_valid_namespace(namespace):
+        raise ValueError(f"Invalid namespace: {namespace!r}")
+
     cpu_q = (
         f'sum by (pod) (rate(container_cpu_usage_seconds_total'
         f'{{namespace="{namespace}",container!="",container!="POD"}}[1m])) * 100'
@@ -188,15 +225,34 @@ def _build_samples_from_prometheus(
         f'{{namespace="{namespace}",container!="",container!="POD"}})'
     )
 
-    cpu_data = _query_prometheus_range(prom_url, cpu_q, start, end, step)
-    mem_data = _query_prometheus_range(prom_url, mem_q, start, end, step)
+    cpu_data = _extract_series(_query_prometheus_range(prom_url, cpu_q, start, end, step))
+    mem_data = _extract_series(_query_prometheus_range(prom_url, mem_q, start, end, step))
 
-    timestamps = sorted({ts for svc in cpu_data.values() for ts in cpu_data[svc].keys()})
+    timestamps = sorted({ts for svc in cpu_data.values() for ts in svc.keys()})
     if not timestamps:
         raise RuntimeError(f"No Prometheus samples found in namespace '{namespace}' for {start}..{end}.")
 
     services = sorted(set(cpu_data.keys()) | set(mem_data.keys()))
-    metric_keys = [f"{svc}_cpu" for svc in services] + [f"{svc}_mem" for svc in services]
+    if metric_keys is None:
+        metric_keys = [f"{svc}_cpu" for svc in services] + [f"{svc}_mem" for svc in services]
+
+    # Build carry-forward lookup: for each service, sorted list of (ts, value).
+    # Missing samples use the last known value instead of 0.0 to avoid false anomalies.
+    cpu_series = {svc: sorted(data.items()) for svc, data in cpu_data.items()}
+    mem_series = {svc: sorted(data.items()) for svc, data in mem_data.items()}
+
+    def _carry_forward(series: dict[str, list[tuple[int, float]]], svc: str, ts: int) -> float:
+        points = series.get(svc, [])
+        if not points:
+            return 0.0
+        lo, hi = 0, len(points)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if points[mid][0] <= ts:
+                lo = mid + 1
+            else:
+                hi = mid
+        return points[lo - 1][1] if lo > 0 else 0.0
 
     samples = []
     for ts in timestamps:
@@ -204,13 +260,31 @@ def _build_samples_from_prometheus(
         for key in metric_keys:
             if key.endswith("_cpu"):
                 svc = key[:-4]
-                metrics[key] = cpu_data.get(svc, {}).get(ts, 0.0)
+                metrics[key] = _carry_forward(cpu_series, svc, ts)
             elif key.endswith("_mem"):
                 svc = key[:-4]
-                metrics[key] = mem_data.get(svc, {}).get(ts, 0.0)
+                metrics[key] = _carry_forward(mem_series, svc, ts)
         samples.append({"time": ts, "metrics": metrics})
 
     return samples, metric_keys
+
+
+def _post_slack(webhook_url: str, text: str) -> None:
+    """Send a plain-text Slack message (no Block Kit, no color coding)."""
+    import urllib.request
+
+    payload = json.dumps({"text": text}).encode("utf-8")
+    req = urllib.request.Request(
+        webhook_url,
+        data=payload,
+        method="POST",
+    )
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(f"   [OK] Slack error message sent (Status: {resp.status})")
+    except Exception as exc:
+        print(f"   [WARN] Slack error message failed: {exc}")
 
 
 def _send_slack_notification(
@@ -231,10 +305,10 @@ def _send_slack_notification(
 
     percentage = round(confidence * 100, 1)
 
-    if confidence > 0.9:
+    if predicted_rca == "fault":
         emoji = "🔴"
         severity = "critical"
-    elif confidence > 0.7:
+    elif predicted_rca == "warning":
         emoji = "🟡"
         severity = "warning"
     else:
@@ -242,7 +316,7 @@ def _send_slack_notification(
         severity = "good"
 
     candidate_text = "\n".join([
-        f"• *{c.get('fault_type', 'unknown')}*: {round(c.get('probability', 0) * 100, 1)}%"
+        f"• *{c.get('service', 'unknown')}* — {c.get('primary_metric', '?')}: z={round(c.get('anomaly_z', 0), 1)}"
         for c in suspected_services[:3]
     ])
 
@@ -251,7 +325,7 @@ def _send_slack_notification(
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"{emoji} *AIOps RCA Analysis Result*",
+                "text": f"{emoji} AIOps RCA Analysis Result",
                 "emoji": True
             }
         },
@@ -284,7 +358,6 @@ def _send_slack_notification(
                     "type": "button",
                     "text": {"type": "plain_text", "text": "🔍 Mở Prometheus"},
                     "url": prom_url,
-                    "style": "secondary"
                 }
             ]
         },
@@ -323,45 +396,53 @@ def _process_alertmanager_alert(
     slack_webhook_url: str,
 ) -> None:
     """Process a single Alertmanager alert: wait, query metrics, predict, send Slack."""
+    # Default values so the except block can reference them safely
+    namespace = "microservices-dev"
+    service = "unknown"
+    env = "dev"
+    alert_name = "unknown"
+
     try:
         status = alert.status
         if status != "firing":
             print(f"   [INFO] Skipping alert {alert.fingerprint[:8]}... status={status}")
             return
 
-        fingerprint = alert.fingerprint
-        if _is_duplicate(fingerprint):
+        # Extract alert info inside try so errors are caught by the except block
+        labels = alert.labels
+        namespace = labels.namespace or "microservices-dev"
+        service = labels.service or labels.pod or "unknown"
+        env = labels.env or "dev"
+        alert_name = labels.alertname or "unknown"
+        starts_at = alert.startsAt
+
+        # Dedup key by alertname/namespace (not fingerprint, so each pod fires once)
+        dedup_key = f"{alert_name}/{namespace}"
+        if _is_duplicate(dedup_key):
             ALERTMANAGER_DEDUP_SKIPPED.inc()
-            print(f"   [INFO] Skipping duplicate alert {fingerprint[:8]}... (within {_DEDUP_TTL_SECONDS}s)")
+            print(f"   [INFO] Skipping duplicate alert {dedup_key} (within {_DEDUP_TTL_SECONDS}s)")
             return
 
-        labels = alert.labels
-        namespace = labels.get("namespace", "microservices-dev")
-        service = labels.get("service", "unknown")
-        env = labels.get("env", "dev")
-        alert_name = labels.get("alertname", "unknown")
-        starts_at = alert.starts_at
+        # Mark as processed BEFORE waiting, so repeated webhooks during the wait are skipped
+        _mark_processed(dedup_key)
+        ALERTMANAGER_WEBHOOKS.labels(status="processing").inc()
 
         print(f"   [INFO] Processing alert: {alert_name} (service={service}, namespace={namespace}, env={env})")
 
         # Wait for startsAt + 30s (up to 60s max) so metrics are available in Prometheus
         _wait_for_starts_at(starts_at, min_wait=30, max_wait=60)
 
-        # Mark as processed
-        _mark_processed(fingerprint)
-        ALERTMANAGER_WEBHOOKS.labels(status="processing").inc()
-
         # Determine time window: baseline before startsAt, fault window after
         starts_at_dt = _parse_starts_at(starts_at)
         starts_at_ts = int(starts_at_dt.timestamp())
 
-        # Baseline: 10 minutes before startsAt
-        baseline_start = starts_at_ts - 600
-        baseline_end = starts_at_ts - 60
+        # Baseline: 30 minutes to 10 minutes before startsAt (avoids the fault window itself)
+        baseline_start = starts_at_ts - 1800
+        baseline_end = starts_at_ts - 600
 
-        # Fault window: startsAt to startsAt + 5 minutes
-        fault_start = starts_at_ts
-        fault_end = starts_at_ts + 300
+        # Fault window: last 3 minutes up to startsAt (avoids future timestamps)
+        fault_end = starts_at_ts
+        fault_start = starts_at_ts - 180
 
         print(f"   [INFO] Collecting baseline metrics ({baseline_start}..{baseline_end})")
         baseline_samples, metric_keys = _build_samples_from_prometheus(
@@ -375,13 +456,18 @@ def _process_alertmanager_alert(
         )
         print(f"   [OK] Collected {len(fault_samples)} fault window samples")
 
-        # Call RCA prediction
+        # Call RCA prediction: (samples, baseline_samples)
         print(f"   [INFO] Calling RCA prediction...")
-        result = inference.predict(baseline_samples, fault_samples)
+        result = inference.predict(fault_samples, baseline_samples)
 
         print(f"   [OK] RCA prediction: {result['predicted_label']} (confidence: {result['confidence']:.4f})")
         suspected = [s.get("service", "?") for s in result["suspected_services"]]
         print(f"   [INFO] Suspected services: {suspected}")
+
+        # Update Prometheus metrics for the alert path
+        PREDICTIONS.labels(root_cause=result["predicted_label"]).inc()
+        PREDICTION_CONFIDENCE.set(result["confidence"])
+        FAULT_PROBABILITY.set(result["fault_probability"])
 
         # Send Slack notification
         if slack_webhook_url:
@@ -405,8 +491,14 @@ def _process_alertmanager_alert(
 
     except Exception as e:
         ALERTMANAGER_PROCESSING_ERRORS.inc()
-        print(f"   [ERR] Error processing alert {alert.fingerprint[:8]}...: {e}", file=sys.stderr)
         ALERTMANAGER_WEBHOOKS.labels(status="error").inc()
+        print(f"   [ERR] Error processing alert {alert.fingerprint[:8]}...: {e}", file=sys.stderr)
+        # Send a plain-text Slack error message so the user is not left in silence
+        if slack_webhook_url:
+            _post_slack(
+                slack_webhook_url,
+                f":warning: RCA API không xử lý được alert `{alert_name}` (service={service}, namespace={namespace}): {e}",
+            )
 
 
 @asynccontextmanager
