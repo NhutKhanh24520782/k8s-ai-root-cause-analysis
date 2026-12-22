@@ -421,11 +421,15 @@ kubectl create secret generic slack-webhook-secret \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-### Step 2 — Deploy Monitoring Stack & Prometheus Alert Rules
+### Step 2 — Deploy Monitoring Stack, Grafana Beyla (eBPF) & Prometheus Alert Rules
 
-Install `kube-prometheus-stack` (which configures Alertmanager to forward `category="application", env="dev"` alerts to `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager`) and apply the Online Boutique alert rules:
+1. Install `kube-prometheus-stack` (which configures Alertmanager to forward `category="application", env="dev"` alerts to `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager`):
 
 ```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+
 helm upgrade --install kube-prometheus-stack \
   prometheus-community/kube-prometheus-stack \
   --namespace monitoring \
@@ -434,7 +438,29 @@ helm upgrade --install kube-prometheus-stack \
   --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
   --wait \
   --timeout 10m
+```
 
+2. Deploy **Grafana Beyla** (`monitoring/helm-values/beyla-values.yaml`) as an eBPF DaemonSet with a `ServiceMonitor` (`release: kube-prometheus-stack`) to export zero-code HTTP & gRPC server latency histograms, request rates, and status codes (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*` — full verified schema in [docs/beyla_metrics_schema.md](docs/beyla_metrics_schema.md)):
+
+```bash
+helm upgrade --install beyla \
+  grafana/beyla \
+  --namespace monitoring \
+  --version 1.16.22 \
+  --values monitoring/helm-values/beyla-values.yaml \
+  --wait
+
+# Verify Beyla DaemonSet, ServiceMonitor, and live /metrics output:
+kubectl rollout status daemonset/beyla -n monitoring --timeout=120s
+kubectl get daemonset,svc,servicemonitor -n monitoring -l app.kubernetes.io/name=beyla
+kubectl port-forward -n monitoring svc/beyla 9400:9400
+# In another terminal:
+curl -s http://127.0.0.1:9400/metrics | grep -E "^(http_server_request_duration_seconds|rpc_server_call_duration_seconds)_count" | head -n 20
+```
+
+3. Apply the Online Boutique `PrometheusRule` manifests (resource + HTTP/gRPC latency & error rules):
+
+```bash
 kubectl wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --timeout=120s
 kubectl apply --recursive -f monitoring/prometheus-rules/dev/
 kubectl get prometheusrules -n monitoring
@@ -455,11 +481,12 @@ kubectl rollout status deployment/rca-api -n microservices-dev --timeout=120s
 kubectl get pods,svc -n microservices-dev
 ```
 
-### Step 4 — Pre-Flight & Layered Health Verification
+### Step 4 — Unit Tests (`pytest`) & Cluster Pre-Flight Verification
 
-Run the layered infrastructure/component check and healthy preflight check (requires only `kubectl` configured against the EKS cluster — Prometheus is queried via the Kubernetes API service proxy, so no manual port-forward is needed):
+Run the local `rca-api` unit/integration test suite (validates PromQL HTTP/gRPC latency/load/error extraction, unit conversion, multi-replica summing, carry-forward, rule manifests, and XGBoost latency-fault detection without needing a live cluster), then run the cluster health checks once EKS is up:
 
 ```bash
+python -m pytest rca-api/tests -v
 python scripts/test_aiops_layers.py
 python scripts/fault_injection/run_aiops_e2e.py --fault normal
 ```
@@ -483,7 +510,7 @@ python -u scripts/fault_injection/run_aiops_e2e.py --fault network_latency  # de
 python -u scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress --service frontend
 
 # 3. Run all 6 scenarios sequentially and export JSON accuracy report (~18 minutes)
-python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation.json
+python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation_with_latency.json
 ```
 
 > **Note on ArgoCD `selfHeal` & Deduplication:** For `payment_failure` (`service_down`), `eks_inject_fault.py` automatically pauses `selfHeal` on `ai-rca-root-app` and `microservices-dev` during the outage and re-enables both upon restoration. `rca-api` deduplicates repeated Alertmanager webhooks by `alertname/namespace/service` for 10 minutes.

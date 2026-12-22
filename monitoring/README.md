@@ -13,8 +13,7 @@ This directory contains the Helm values and Grafana dashboards for the observabi
 | **Grafana** | Visualizes microservice resource utilization and cluster health |
 | **cAdvisor / kubelet** | Exposes container CPU, memory, and pod network metrics for workload namespaces |
 | **kube-state-metrics** | Exposes Kubernetes Deployment/Pod readiness, availability, and restart counts |
-
-> **Note on Application Metrics:** The current Online Boutique microservices communicate primarily over gRPC (`frontend` HTTP `:8080` with `/_healthz`; backend services via gRPC) and do not expose a Prometheus `/metrics` endpoint out of the box. Therefore, `prometheus.additionalServiceMonitors` in `helm-values/kube-prometheus-stack-values.yaml` is intentionally empty (`[]`) to avoid failing scrape targets. When OpenTelemetry Collector or `/metrics` instrumentation is added later, add matching `ServiceMonitor` definitions there.
+| **Grafana Beyla (eBPF)** | Zero-code eBPF DaemonSet (`helm-values/beyla-values.yaml`) exporting HTTP & gRPC server latency histograms (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*`), request rate, and status codes for `microservices-dev` (see [docs/beyla_metrics_schema.md](../docs/beyla_metrics_schema.md)) |
 
 ---
 
@@ -24,6 +23,7 @@ This directory contains the Helm values and Grafana dashboards for the observabi
 monitoring/
 ├── README.md
 ├── helm-values/
+│   ├── beyla-values.yaml
 │   └── kube-prometheus-stack-values.yaml
 ├── prometheus-rules/
 │   ├── dev/
@@ -95,6 +95,40 @@ Verify pods and services in `monitoring`:
 kubectl get pods,svc -n monitoring
 ```
 
+### Install Grafana Beyla (eBPF HTTP/gRPC Telemetry)
+
+Deploy Beyla in `monitoring` with a `ServiceMonitor` labeled `release: kube-prometheus-stack` so Prometheus scrapes per-Deployment HTTP and gRPC latency histograms, request rates, and status codes without modifying Online Boutique code:
+
+```bash
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+
+helm upgrade --install beyla \
+  grafana/beyla \
+  --namespace monitoring \
+  --version 1.16.22 \
+  --values monitoring/helm-values/beyla-values.yaml \
+  --wait
+
+kubectl rollout status daemonset/beyla -n monitoring --timeout=120s
+kubectl get daemonset,svc,servicemonitor -n monitoring -l app.kubernetes.io/name=beyla
+```
+
+Verify raw Beyla metrics via `port-forward` + `curl` and via Prometheus:
+
+```bash
+kubectl port-forward -n monitoring svc/beyla 9400:9400
+curl -s http://127.0.0.1:9400/metrics | grep -E "^(http_server_request_duration_seconds|rpc_server_call_duration_seconds)_count" | head -n 20
+```
+
+In Prometheus UI (`http://localhost:9090`), verify HTTP & gRPC RED series for `microservices-dev`:
+
+```promql
+sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count{k8s_namespace_name="microservices-dev"}[1m]))
+sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count{k8s_namespace_name="microservices-dev"}[1m]))
+histogram_quantile(0.90, sum by (k8s_deployment_name, le) (rate(rpc_server_call_duration_seconds_bucket{k8s_namespace_name="microservices-dev"}[3m])))
+```
+
 ### Apply Prometheus alert rules
 
 After the monitoring stack is installed and its `PrometheusRule` CRD is available, apply the rule manifests recursively:
@@ -144,13 +178,15 @@ kubectl get secret kube-prometheus-stack-grafana \
 echo
 ```
 
-Import `monitoring/grafana-dashboards/microservices-overview.json` via **Dashboards → New → Import** to view:
+Import `monitoring/grafana-dashboards/microservices-overview.json` and `monitoring/grafana-dashboards/rca-model-monitoring.json` via **Dashboards → New → Import** (both include a `Namespace` selector defaulting to `microservices-dev`):
 
-- Deployment ready & available replicas
-- Pod CPU usage (cores)
-- Pod memory working set (bytes)
-- Pod network RX/TX throughput
-- Container restarts (15m)
+- **`microservices-overview.json` (*Microservices & Beyla RED Overview*):**
+  - Deployment ready & available replicas, active firing alerts (`ALERTS{alertstate="firing"}`)
+  - Pod CPU usage (cores), memory working set (bytes), network RX/TX throughput, container restarts (15m)
+  - Grafana Beyla HTTP & gRPC request rate (`req/s`), p90 & p50 server latency (`s`), and HTTP `5xx` / gRPC `!= "OK"` error ratio
+- **`rca-model-monitoring.json` (*RCA Model & Alertmanager Monitoring*):**
+  - `rca-api` target availability, latest prediction confidence, latest `fault_probability`, deduped/errored webhook counts
+  - `/predict` throughput, p95/p50 model inference latency, predictions by label (`normal` vs `fault`), and Alertmanager webhook lifecycle (`received`, `processing`, `success`, `error`)
 
 ---
 
@@ -319,7 +355,13 @@ python scripts/fault_injection/run_aiops_e2e.py --fault memory_leak
 python scripts/fault_injection/run_aiops_e2e.py --fault payment_failure
 python scripts/fault_injection/run_aiops_e2e.py --fault db_slowness
 python -u scripts/fault_injection/run_aiops_e2e.py --fault network_latency
-python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation.json
+python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation_with_latency.json
+```
+
+Chạy kiểm thử đơn vị và luồng Alertmanager/Beyla cục bộ trước khi chạy E2E trên cụm:
+
+```bash
+python -m pytest rca-api/tests -v
 ```
 
 | Lỗi | Service mặc định | Cách inject | Alert | Thời gian đến alert |
@@ -327,14 +369,14 @@ python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json doc
 | `cpu_stress` | `checkout-service` | CPU burn trong pod | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
 | `db_slowness` | `redis-cart` | CPU starvation trên Redis | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
 | `memory_leak` | `recommendation-service` | giữ `+175 MiB` RAM | `AIOpsWorkloadMemoryHigh` (`>180 MiB`, `for: 1m`) | ~2 phút |
-| `payment_failure` | `payment-service` | scale replicas `1 → 0` | `AIOpsDeploymentUnavailable` (`== 0`, `for: 1m`) | ~1.5 phút |
-| `network_latency` | `frontend` | `tc netem delay 2200ms` (readinessProbe fail) | `AIOpsDeploymentUnavailable` (`== 0`, `for: 1m`) | ~2 phút |
+| `payment_failure` | `payment-service` | scale replicas `1 → 0` (hoặc lỗi gRPC `!= "OK"`) | `AIOpsDeploymentUnavailable` / `AIOpsServiceHighErrorRate` (`>5%`, `for: 1m`) | ~1.5 phút |
+| `network_latency` | `frontend` | `tc netem delay 2200ms` | `AIOpsServiceHighLatency` (`p90 > 0.5s`, `for: 1m`) / `AIOpsDeploymentUnavailable` | ~1.5–2 phút |
 
 Tất cả dùng metric có sẵn của cAdvisor/kube-state-metrics nên áp dụng cho mọi service (`--service`). Script thoát 0 chỉ khi alert firing **và** rca-api log `Slack notification sent`. Model trả `fault`/`normal` kèm `suspected_services`; kết quả `normal` với lỗi yếu/ngắn là đầu ra hợp lệ của model.
 
 ### 7.6 Giới hạn hiện tại cần biết
 
-- Online Boutique không xuất metric HTTP/gRPC ứng dụng, nên các rule dựa trên `http_server_*`, `rpc_server_*`, `payment_failures_total`... đã được loại bỏ; chỉ giữ rule dựa trên cAdvisor/kube-state-metrics.
+- Với Grafana Beyla (`monitoring/helm-values/beyla-values.yaml`), các dịch vụ HTTP/gRPC trong `microservices-dev` đã có histogram độ trễ (`p90`/`p50`), lưu lượng (`req/s`) và tỷ lệ lỗi mà không cần sửa code ứng dụng (xem schema thực tế tại [docs/beyla_metrics_schema.md](../docs/beyla_metrics_schema.md)). Riêng `redis-cart` dùng giao thức RESP TCP nên độ trễ Redis phản ánh qua `rpc_server_call_duration_seconds` của `cart-service` kết hợp CPU/RAM của `redis-cart`.
 - `rca-api` khử trùng alert theo `alertname/namespace/service` trong 10 phút: chạy hai lần cùng loại lỗi trên cùng một service trong khoảng này sẽ chỉ có một tin Slack RCA.
 - Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`.
 

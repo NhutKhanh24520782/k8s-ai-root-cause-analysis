@@ -44,7 +44,13 @@ FAULTS: dict[str, tuple[str, str, int, str]] = {
     "memory_leak": ("AIOpsWorkloadMemoryHigh", "recommendation-service", 240, "memory_leak"),
     "payment_failure": ("AIOpsDeploymentUnavailable", "payment-service", 1, "service_down"),
     "db_slowness": ("AIOpsWorkloadCpuHigh", "redis-cart", 300, "cpu_stress"),
-    "network_latency": ("AIOpsDeploymentUnavailable", "frontend", 240, "network_latency"),
+    "network_latency": ("AIOpsServiceHighLatency", "frontend", 240, "network_latency"),
+}
+
+# Candidate alerts accepted per fault (when Beyla RED rules and kube-state-metrics rules are both active)
+CANDIDATE_ALERTS: dict[str, tuple[str, ...]] = {
+    "network_latency": ("AIOpsServiceHighLatency", "AIOpsDeploymentUnavailable"),
+    "payment_failure": ("AIOpsDeploymentUnavailable", "AIOpsServiceHighErrorRate"),
 }
 
 RCA_LOG_PATTERN = (
@@ -250,34 +256,42 @@ def run_fault_scenario(
     no_restore: bool,
 ) -> dict[str, Any]:
     alert, def_service, def_duration, _ = FAULTS[fault]
+    candidates = CANDIDATE_ALERTS.get(fault, (alert,))
     service = service_override or def_service
     duration = duration_override if duration_override is not None else def_duration
 
     print("\n" + "=" * 72)
-    print(f"[SCENARIO] fault={fault} | target={service} | expected_alert={alert}")
+    print(f"[SCENARIO] fault={fault} | target={service} | expected_alert={'/'.join(candidates)}")
     print("=" * 72)
 
     started = time.time()
     proc = inject(fault, namespace, service, duration)
     ok_alert = False
+    fired_alert = alert
     parsed: dict[str, Any] = {}
     try:
-        print(f"[*] Waiting up to {wait_alert}s for alert {alert} (service={service}) to fire...")
+        print(f"[*] Waiting up to {wait_alert}s for alert {'/'.join(candidates)} (service={service}) to fire...")
         deadline = time.time() + wait_alert
         while time.time() < deadline:
-            if alert_firing(alert, namespace, service=service):
+            matched = next((cand for cand in candidates if alert_firing(cand, namespace, service=service)), None)
+            if matched:
                 ok_alert = True
-                print(f"[OK] Alert {alert} firing")
+                fired_alert = matched
+                print(f"[OK] Alert {fired_alert} firing")
                 break
             time.sleep(12)
 
         if not ok_alert:
-            print(f"[FAIL] Alert {alert} did not fire within {wait_alert}s")
+            print(f"[FAIL] Alert {'/'.join(candidates)} did not fire within {wait_alert}s")
         else:
             print(f"[*] Waiting up to {wait_rca}s for rca-api to predict and post to Slack...")
             deadline = time.time() + wait_rca
             while time.time() < deadline:
-                parsed = parse_rca_result(alert, service, started, namespace)
+                for cand in (fired_alert, *[c for c in candidates if c != fired_alert]):
+                    parsed = parse_rca_result(cand, service, started, namespace)
+                    if parsed.get("done"):
+                        fired_alert = cand
+                        break
                 if parsed.get("done"):
                     break
                 time.sleep(10)
@@ -300,7 +314,7 @@ def run_fault_scenario(
     result = {
         "scenario": fault,
         "target_service": service,
-        "alert": alert,
+        "alert": fired_alert,
         "alert_fired": ok_alert,
         "expected_label": "fault",
         "predicted_label": pred,
