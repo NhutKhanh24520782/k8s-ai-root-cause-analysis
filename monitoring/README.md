@@ -366,7 +366,7 @@ python -m pytest rca-api/tests -v
 
 | Lỗi | Service mặc định | Cách inject | Alert | Thời gian đến alert |
 |---|---|---|---|---|
-| `cpu_stress` | `checkout-service` | CPU burn trong pod | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
+| `cpu_stress` | `ad-service` | CPU burn trong pod (`500m` limit) | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
 | `db_slowness` | `redis-cart` | CPU starvation trên Redis | `AIOpsWorkloadCpuHigh` (`>0.15` core, `3m`, `for: 1m`) | ~3.5 phút |
 | `memory_leak` | `recommendation-service` | giữ `+175 MiB` RAM | `AIOpsWorkloadMemoryHigh` (`>180 MiB`, `for: 1m`) | ~2 phút |
 | `payment_failure` | `payment-service` | scale replicas `1 → 0` (hoặc lỗi gRPC `!= "OK"`) | `AIOpsDeploymentUnavailable` / `AIOpsServiceHighErrorRate` (`>5%`, `for: 1m`) | ~1.5 phút |

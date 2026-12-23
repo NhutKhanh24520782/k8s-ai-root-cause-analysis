@@ -4,7 +4,7 @@ AIOps end-to-end test & model accuracy evaluator:
 
 Usage:
     python scripts/fault_injection/run_aiops_e2e.py --fault webhook          # healthy baseline -> expect `normal`
-    python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress       # checkout-service CPU burn
+    python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress       # ad-service CPU burn
     python scripts/fault_injection/run_aiops_e2e.py --fault memory_leak      # recommendation-service +175 MiB
     python scripts/fault_injection/run_aiops_e2e.py --fault payment_failure  # payment-service scaled to 0
     python scripts/fault_injection/run_aiops_e2e.py --fault db_slowness      # redis-cart CPU starvation
@@ -40,7 +40,7 @@ EKS_SCRIPT = HERE / "eks_inject_fault.py"
 # Five distinct Online Boutique services are chosen by default so sequential runs never pollute
 # another scenario's pre-fault baseline or collide on alert deduplication.
 FAULTS: dict[str, tuple[str, str, int, str]] = {
-    "cpu_stress": ("AIOpsWorkloadCpuHigh", "checkout-service", 300, "cpu_stress"),
+    "cpu_stress": ("AIOpsWorkloadCpuHigh", "ad-service", 300, "cpu_stress"),
     "memory_leak": ("AIOpsWorkloadMemoryHigh", "recommendation-service", 240, "memory_leak"),
     "payment_failure": ("AIOpsDeploymentUnavailable", "payment-service", 1, "service_down"),
     "db_slowness": ("AIOpsWorkloadCpuHigh", "redis-cart", 300, "cpu_stress"),
@@ -136,7 +136,37 @@ def parse_rca_result(alert: str, service: str, started: float, namespace: str) -
             out["slack_sent"] = True
             out["done"] = True
             break
+        if "Error processing alert" in line:
+            out["done"] = True
+            break
     return out
+
+
+def ensure_prometheus_baseline_ready(namespace: str, min_age_sec: int = 660) -> None:
+    """Ensure Prometheus has samples older than 10m in `namespace` before triggering rca-api."""
+    q = f'count(container_memory_working_set_bytes{{namespace="{namespace}",container!="",container!="POD"}} offset 11m)'
+    if prom_query(q):
+        return
+    start_res = prom_query('min(process_start_time_seconds{job="kube-prometheus-stack-prometheus"})')
+    wait_sec = 120
+    if start_res:
+        try:
+            prom_now, prom_start = float(start_res[0]["value"][0]), float(start_res[0]["value"][1])
+            uptime = prom_now - prom_start
+            wait_sec = max(int(min_age_sec - uptime) + 15, 15)
+        except (KeyError, IndexError, TypeError, ValueError):
+            pass
+    print(
+        f"[WAIT] Prometheus was started recently (<11m of history for baseline window t-30m..t-10m); "
+        f"waiting up to {wait_sec}s for baseline samples..."
+    )
+    deadline = time.time() + wait_sec
+    while time.time() < deadline:
+        if prom_query(q):
+            print("[OK] Prometheus baseline window ready")
+            return
+        time.sleep(15)
+    print("[WARN] Prometheus 11m offset still empty; proceeding anyway")
 
 
 def preflight(namespace: str) -> None:
@@ -149,12 +179,12 @@ def preflight(namespace: str) -> None:
             "[ERR] PrometheusRule application-rules not applied "
             "(kubectl apply --recursive -f monitoring/prometheus-rules/dev/)"
         )
-    print("[OK] rca-api ready, slack secret exists, alert rules applied")
+    ensure_prometheus_baseline_ready(namespace)
+    print("[OK] rca-api ready, slack secret exists, alert rules applied, baseline metrics ready")
 
 
 def fake_webhook(namespace: str, alert_name: str = "AIOpsE2EHealthyCheck") -> None:
-    """POST a synthetic Alertmanager payload to rca-api from inside the rca-api pod."""
-    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    """POST a synthetic Alertmanager payload to rca-api from inside the rca-api pod (using pod UTC clock)."""
     payload = {
         "version": "4",
         "status": "firing",
@@ -169,17 +199,21 @@ def fake_webhook(namespace: str, alert_name: str = "AIOpsE2EHealthyCheck") -> No
                     "env": "dev",
                 },
                 "annotations": {},
-                "startsAt": now,
+                "startsAt": "__CLUSTER_NOW__",
                 "endsAt": "0001-01-01T00:00:00Z",
                 "generatorURL": "",
-                "fingerprint": f"e2e{int(time.time())}",
+                "fingerprint": "__CLUSTER_FP__",
             }
         ],
     }
     py = (
-        "import sys, urllib.request; "
+        "import json, sys, time, urllib.request; "
+        "p = json.load(sys.stdin); "
+        "now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()); "
+        "p['alerts'][0]['startsAt'] = now; "
+        "p['alerts'][0]['fingerprint'] = f'e2e{int(time.time())}'; "
         "req = urllib.request.Request('http://127.0.0.1:8000/alertmanager', "
-        "data=sys.stdin.read().encode(), headers={'Content-Type': 'application/json'}, method='POST'); "
+        "data=json.dumps(p).encode(), headers={'Content-Type': 'application/json'}, method='POST'); "
         "print(urllib.request.urlopen(req, timeout=10).read().decode())"
     )
     res = subprocess.run(
