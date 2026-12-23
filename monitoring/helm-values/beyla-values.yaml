@@ -1,0 +1,74 @@
+# =============================================================================
+# monitoring/helm-values/beyla-values.yaml
+#
+# Helm values for Grafana Beyla (chart: grafana/beyla v1.16.22, appVersion: 3.46.0).
+# Deploys Beyla as an eBPF DaemonSet in namespace `monitoring` to collect zero-code
+# HTTP and gRPC RED telemetry (latency histograms, request rate, status codes)
+# for Online Boutique workloads in `microservices-dev`.
+#
+# Install / upgrade:
+#   helm repo add grafana https://grafana.github.io/helm-charts
+#   helm repo update
+#   helm upgrade --install beyla grafana/beyla \
+#     --namespace monitoring \
+#     --create-namespace \
+#     --version 1.16.22 \
+#     --values monitoring/helm-values/beyla-values.yaml \
+#     --wait
+# =============================================================================
+
+preset: application
+
+image:
+  registry: docker.io
+  repository: grafana/beyla
+  tag: "3.46.0"
+  pullPolicy: IfNotPresent
+
+rbac:
+  create: true
+
+privileged: true
+
+# Expose Prometheus scrape port via ClusterIP Service + ServiceMonitor picked up
+# by kube-prometheus-stack (selector: release=kube-prometheus-stack).
+# Port 9400 avoids hostPort collisions on hostNetwork DaemonSet pods.
+service:
+  enabled: true
+  type: ClusterIP
+  port: 9400
+  targetPort: 9400
+  portName: metrics
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: kube-prometheus-stack
+  metrics:
+    endpoint:
+      interval: 15s
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 384Mi
+
+config:
+  create: true
+  data:
+    attributes:
+      kubernetes:
+        enable: true
+    discovery:
+      instrument:
+        - k8s_namespace: "^microservices-dev$"
+      exclude_instrument:
+        - k8s_deployment_name: "^(load-generator|rca-api)$"
+    prometheus_export:
+      port: 9400
+      path: /metrics
+      features:
+        - application

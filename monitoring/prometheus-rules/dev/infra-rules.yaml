@@ -22,7 +22,8 @@ spec:
               rate(container_cpu_usage_seconds_total{
                 namespace="microservices-dev",
                 container!="",
-                container!="POD"
+                container!="POD",
+                pod!~"load-generator.*|rca-api.*"
               }[5m])
             ) > 0.8
           for: 1m
@@ -45,7 +46,8 @@ spec:
             container_memory_working_set_bytes{
               namespace="microservices-dev",
               container!="",
-              container!="POD"
+              container!="POD",
+              pod!~"load-generator.*|rca-api.*"
             } > 209715200
           for: 2m
           labels:

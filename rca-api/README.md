@@ -24,7 +24,8 @@ It reuses ML's inference code:
 | `schemas.py` | Pydantic request/response models (the API contract) |
 | `requirements.txt` | Runtime dependencies (installed in the Docker image) |
 | `requirements-dev.txt` | Runtime + test dependencies (`pytest`, `httpx`) |
-| `tests/test_api.py` | API tests, run against the real exported model |
+| `tests/test_api.py` | API contract & validation tests against the real exported model |
+| `tests/test_alertmanager_flow.py` | Unit & integration tests for Prometheus (cAdvisor + Beyla HTTP/gRPC) extraction, unit conversion, replica summing, carry-forward, and `/alertmanager` → Slack flow |
 | `Dockerfile` | Image definition; build it from the **repository root** |
 
 Kubernetes manifests: `kubernetes/base/rca-api/` (enabled in
@@ -36,6 +37,7 @@ Kubernetes manifests: `kubernetes/base/rca-api/` (enabled in
 |---|---|---|
 | `GET` | `/health` | `{"status": "ok", "model_version": "2026-12-15T10:36:50.713639+00:00"}` |
 | `POST` | `/predict` | `normal` / `fault`, probabilities, top 3 suspected services |
+| `POST` | `/alertmanager` | Alertmanager webhook: queries Prometheus (`cpu`, `mem`, Beyla `latency`/`latency-50`/`load`/`error`), predicts in background, and posts Block Kit RCA card to Slack |
 | `GET` | `/metrics` | Prometheus metrics of the API itself |
 
 ### `POST /predict`

@@ -1,20 +1,16 @@
 # =============================================================================
 # AIOps application alert rules (dev) for Online Boutique.
 #
-# Online Boutique services do not export application (HTTP/gRPC) Prometheus
-# metrics, so every rule here uses metrics that exist for EVERY service:
+# Telemetry sources:
 #   - cAdvisor            (container_cpu_*, container_memory_*)
-#   - kube-state-metrics  (kube_deployment_*, kube_pod_*)
+#   - kube-state-metrics  (kube_deployment_status_replicas_available)
+#   - Grafana Beyla eBPF  (http_server_request_duration_seconds_*,
+#                          rpc_server_call_duration_seconds_*)
 #
-# Each alert carries `category=application`, `env=dev` (routed by Alertmanager to
-# rca-api /alertmanager and the raw Slack receiver) and a `service` label so the
-# RCA result names the affected Online Boutique service.
-#
-# Fault -> alert mapping (see scripts/fault_injection/run_aiops_e2e.py):
-#   cpu_stress, db_slowness   -> AIOpsWorkloadCpuHigh       (>0.15 core, 3m rate, for 1m)
-#   memory_leak               -> AIOpsWorkloadMemoryHigh    (>180 MiB, for 1m)
-#   payment_failure (down),
-#   network_latency (probes)  -> AIOpsDeploymentUnavailable (0 available, for 1m)
+# Every rule carries `category=application`, `env=dev` (routed by Alertmanager
+# to rca-api /alertmanager and application-slack) plus `service` and `namespace`
+# labels identifying the affected Online Boutique Deployment. `load-generator`
+# and `rca-api` are excluded from all rules.
 # =============================================================================
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -79,7 +75,7 @@ spec:
             label_replace(
               kube_deployment_status_replicas_available{
                 namespace="microservices-dev",
-                deployment!="rca-api"
+                deployment!~"load-generator|rca-api"
               } == 0,
               "service", "$1", "deployment", "(.+)"
             )
@@ -92,3 +88,108 @@ spec:
           annotations:
             summary: "Deployment has no available replicas"
             description: "Deployment {{ $labels.deployment }} in namespace {{ $labels.namespace }} has 0 available replicas."
+
+    - name: application.http-grpc-red
+      interval: 15s
+      rules:
+        - alert: AIOpsServiceHighLatency
+          expr: |-
+            label_replace(
+              label_replace(
+                (
+                  histogram_quantile(
+                    0.90,
+                    sum by (k8s_namespace_name, k8s_deployment_name, le) (
+                      rate(http_server_request_duration_seconds_bucket{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api"
+                      }[3m])
+                    )
+                  )
+                  or
+                  histogram_quantile(
+                    0.90,
+                    sum by (k8s_namespace_name, k8s_deployment_name, le) (
+                      rate(rpc_server_call_duration_seconds_bucket{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api"
+                      }[3m])
+                    )
+                  )
+                ) > 0.5,
+                "service", "$1", "k8s_deployment_name", "(.+)"
+              ),
+              "namespace", "$1", "k8s_namespace_name", "(.+)"
+            )
+          for: 1m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: network_latency
+          annotations:
+            summary: "High p90 HTTP/gRPC latency on service"
+            description: "Service {{ $labels.service }} in namespace {{ $labels.namespace }} has p90 request latency above 0.5s."
+
+        - alert: AIOpsServiceHighErrorRate
+          expr: |-
+            label_replace(
+              label_replace(
+                (
+                  (
+                    sum by (k8s_namespace_name, k8s_deployment_name) (
+                      rate(http_server_request_duration_seconds_count{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api",
+                        http_response_status_code=~"5.."
+                      }[3m])
+                    )
+                    /
+                    (
+                      sum by (k8s_namespace_name, k8s_deployment_name) (
+                        rate(http_server_request_duration_seconds_count{
+                          k8s_namespace_name="microservices-dev",
+                          k8s_deployment_name!="",
+                          k8s_deployment_name!~"load-generator|rca-api"
+                        }[3m])
+                      ) > 0.05
+                    )
+                  )
+                  or
+                  (
+                    sum by (k8s_namespace_name, k8s_deployment_name) (
+                      rate(rpc_server_call_duration_seconds_count{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api",
+                        rpc_response_status_code!="OK"
+                      }[3m])
+                    )
+                    /
+                    (
+                      sum by (k8s_namespace_name, k8s_deployment_name) (
+                        rate(rpc_server_call_duration_seconds_count{
+                          k8s_namespace_name="microservices-dev",
+                          k8s_deployment_name!="",
+                          k8s_deployment_name!~"load-generator|rca-api"
+                        }[3m])
+                      ) > 0.05
+                    )
+                  )
+                ) > 0.05,
+                "service", "$1", "k8s_deployment_name", "(.+)"
+              ),
+              "namespace", "$1", "k8s_namespace_name", "(.+)"
+            )
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            env: dev
+            incident_type: payment_failure
+          annotations:
+            summary: "High HTTP/gRPC error rate on service"
+            description: "Service {{ $labels.service }} in namespace {{ $labels.namespace }} has HTTP 5xx or gRPC error rate above 5%."

@@ -23,26 +23,168 @@
   "liveNow": false,
   "panels": [
     {
+      "id": 6,
+      "title": "RCA API Availability",
+      "type": "stat",
+      "description": "Scrape target up state / available replicas for rca-api in the selected namespace.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(up{namespace=\"$namespace\",service=\"rca-api\"}) or max(kube_deployment_status_replicas_available{namespace=\"$namespace\",deployment=\"rca-api\"})",
+          "legendFormat": "rca-api ($namespace)",
+          "range": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Latest Prediction Confidence",
+      "type": "stat",
+      "description": "Confidence (0..1) of the most recent XGBoost RCA prediction.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "yellow", "value": null },
+              { "color": "green", "value": 0.7 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(rca_prediction_confidence{namespace=\"$namespace\"} or rca_prediction_confidence)",
+          "legendFormat": "Confidence",
+          "range": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Latest Fault Probability",
+      "type": "stat",
+      "description": "Probability (0..1) that the cluster is in a fault state on the latest prediction.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.35 },
+              { "color": "red", "value": 0.5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(rca_fault_probability{namespace=\"$namespace\"} or rca_fault_probability)",
+          "legendFormat": "P(fault)",
+          "range": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Deduped / Errored Webhooks (1h)",
+      "type": "stat",
+      "description": "Alertmanager alerts skipped by 10m deduplication vs. background processing errors over 1h.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(rca_alertmanager_dedup_skipped_total[1h]))",
+          "legendFormat": "Dedup skipped",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(rca_alertmanager_processing_errors_total[1h]))",
+          "legendFormat": "Processing errors",
+          "range": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
       "id": 1,
-      "title": "Inference Requests / Second",
+      "title": "Direct /predict Requests / Second",
       "type": "timeseries",
-      "description": "Suggested metric. Instrument the RCA inference path to expose rca_inference_requests_total.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 0
-      },
+      "description": "Throughput of POST /predict requests handled by rca-api.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
       "fieldConfig": {
         "defaults": {
           "unit": "reqps",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -56,42 +198,26 @@
         {
           "refId": "A",
           "expr": "sum(rate(rca_inference_requests_total[5m]))",
-          "legendFormat": "{{service}}",
+          "legendFormat": "/predict req/s",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 2,
-      "title": "Inference Latency — p95",
+      "title": "Inference Latency — p95 & p50",
       "type": "timeseries",
-      "description": "Suggested histogram metric. Requires rca_inference_duration_seconds_bucket.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
+      "description": "Model feature engineering + XGBoost inference duration in seconds.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -105,91 +231,32 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le) (rate(rca_inference_duration_seconds_bucket[5m])))",
-          "legendFormat": "{{service}}",
+          "legendFormat": "p95",
           "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "Inference Errors / Second",
-      "type": "timeseries",
-      "description": "Suggested metric. Increment rca_model_errors_total when model inference fails.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
         {
-          "refId": "A",
-          "expr": "sum(rate(rca_model_errors_total[5m]))",
-          "legendFormat": "{{service}}",
+          "refId": "B",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(rca_inference_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 4,
-      "title": "Predictions by Root Cause",
+      "title": "Predictions by Label (normal vs fault, 1h increase)",
       "type": "timeseries",
-      "description": "Suggested counter with a bounded root_cause label. Avoid user IDs or unbounded label values.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
-      },
+      "description": "Predictions emitted via /predict and /alertmanager grouped by predicted label (normal / fault).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -203,42 +270,61 @@
         {
           "refId": "A",
           "expr": "sum by (root_cause) (increase(rca_predictions_total[1h]))",
-          "legendFormat": "{{service}}",
+          "legendFormat": "{{root_cause}}",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Alertmanager Webhooks by Status (1h increase)",
+      "type": "timeseries",
+      "description": "Alertmanager -> rca-api /alertmanager lifecycle counts (received, processing, success, error).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (increase(rca_alertmanager_webhooks_total[1h]))",
+          "legendFormat": "{{status}}",
+          "range": true
         }
+      ],
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 5,
-      "title": "Average Prediction Confidence",
+      "title": "Prediction Confidence & Fault Probability History",
       "type": "timeseries",
-      "description": "Suggested gauge in the range 0..1. Expose only if the model produces a meaningful confidence score.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 16
-      },
+      "description": "Time series of prediction confidence and fault probability (0..1).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "min": 0,
+          "max": 1,
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -252,60 +338,37 @@
         {
           "refId": "A",
           "expr": "avg(rca_prediction_confidence)",
-          "legendFormat": "{{service}}",
+          "legendFormat": "confidence",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "avg(rca_fault_probability)",
+          "legendFormat": "fault_probability",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
-      "id": 6,
-      "title": "Model / Inference Target Availability",
-      "type": "stat",
-      "description": "This panel uses existing target health. Replace the selector if the inference service has a dedicated job or label.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
-      },
+      "id": 3,
+      "title": "Model & Webhook Processing Error Rate",
+      "type": "timeseries",
+      "description": "Rate of internal model inference errors and Alertmanager background task errors.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "unit": "ops",
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
             "fillOpacity": 10,
             "showPoints": "never"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
           }
         },
         "overrides": []
@@ -313,32 +376,30 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{namespace=\"microservices\"}",
-          "legendFormat": "{{service}}",
+          "expr": "sum(rate(rca_model_errors_total[5m]))",
+          "legendFormat": "model errors/s",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(rca_alertmanager_processing_errors_total[5m]))",
+          "legendFormat": "webhook errors/s",
           "range": true
         }
       ],
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto"
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     }
   ],
-  "refresh": "30s",
+  "refresh": "15s",
   "schemaVersion": 39,
   "tags": [
     "ai",
     "ml",
     "root-cause-analysis",
+    "alertmanager",
     "prometheus"
   ],
   "templating": {
@@ -352,6 +413,25 @@
         "options": [],
         "refresh": 1,
         "hide": 0
+      },
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "custom",
+        "query": "microservices-dev,microservices-staging,microservices-prod",
+        "current": {
+          "selected": true,
+          "text": "microservices-dev",
+          "value": "microservices-dev"
+        },
+        "options": [
+          { "selected": true, "text": "microservices-dev", "value": "microservices-dev" },
+          { "selected": false, "text": "microservices-staging", "value": "microservices-staging" },
+          { "selected": false, "text": "microservices-prod", "value": "microservices-prod" }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
       }
     ]
   },
@@ -361,8 +441,8 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "RCA Model Monitoring",
+  "title": "RCA Model & Alertmanager Monitoring",
   "uid": "rca-model-monitoring",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }

@@ -2,7 +2,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: load-generator
-  namespace: microservices
   labels:
     app: load-generator
     app.kubernetes.io/name: load-generator
@@ -48,7 +47,7 @@ spec:
             - name: FRONTEND_ADDR
               value: "frontend:8080"
             - name: USERS
-              value: "10"
+              value: "25"
             - name: RATE
               value: "1"
           resources:

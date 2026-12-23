@@ -25,7 +25,7 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name                     = "${var.name_prefix}-public-${var.azs[count.index]}"
+    Name = "${var.name_prefix}-public-${var.azs[count.index]}"
     # Required by the AWS Load Balancer Controller to discover public subnets
     "kubernetes.io/role/elb" = "1"
   }
@@ -39,7 +39,7 @@ resource "aws_subnet" "private" {
   availability_zone = var.azs[count.index]
 
   tags = {
-    Name                              = "${var.name_prefix}-private-${var.azs[count.index]}"
+    Name = "${var.name_prefix}-private-${var.azs[count.index]}"
     # Required by the AWS Load Balancer Controller to discover private subnets
     "kubernetes.io/role/internal-elb" = "1"
   }

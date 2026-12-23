@@ -1,6 +1,6 @@
 # =============================================================================
 # ECR Repositories
-# One repository per service image (api-gateway, order-service, etc.)
+# One repository per service image (Online Boutique, load-generator, rca-api)
 # =============================================================================
 
 resource "aws_ecr_repository" "this" {
@@ -34,10 +34,10 @@ resource "aws_ecr_lifecycle_policy" "this" {
         rulePriority = 1
         description  = "Keep the last ${var.image_retention_count} tagged images."
         selection = {
-          tagStatus   = "tagged"
-          tagPrefixList = ["v", "sha-"]
-          countType   = "imageCountMoreThan"
-          countNumber = var.image_retention_count
+          tagStatus     = "tagged"
+          tagPrefixList = ["v", "sha-", "dev-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = var.image_retention_count
         }
         action = { type = "expire" }
       },

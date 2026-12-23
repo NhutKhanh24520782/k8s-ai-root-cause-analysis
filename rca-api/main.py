@@ -11,6 +11,7 @@ Run locally (from the rca-api/ directory, with the model in ml/models/xgboost/):
 """
 
 import json
+import math
 import os
 import re
 import sys
@@ -44,6 +45,17 @@ ML_SRC_DIR = os.getenv("ML_SRC_DIR", str(REPO_ROOT / "ml" / "src"))
 MODEL_DIR = os.getenv("MODEL_DIR", str(REPO_ROOT / "ml" / "models" / "xgboost"))
 PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090")
 SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "")
+BEYLA_LATENCY_UNIT = os.getenv("BEYLA_LATENCY_UNIT", "s")
+
+_LATENCY_UNIT_SCALES: Dict[str, float] = {
+    "s": 1.0,
+    "sec": 1.0,
+    "seconds": 1.0,
+    "ms": 1e-3,
+    "milliseconds": 1e-3,
+    "us": 1e-6,
+    "microseconds": 1e-6,
+}
 
 
 def default_model_version() -> str:
@@ -184,23 +196,66 @@ def _is_valid_namespace(ns: str) -> bool:
     return bool(re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", ns))
 
 
-def _extract_series(body: dict, label_key: str = "pod") -> dict[str, dict[int, float]]:
-    """Convert Prometheus query_range matrix result to {service: {ts: value}}."""
+def _extract_series(
+    body: dict,
+    label_key: str = "pod",
+    agg: str = "sum",
+    scale: float = 1.0,
+    min_value: Optional[float] = 0.0,
+    max_value: Optional[float] = None,
+) -> dict[str, dict[int, float]]:
+    """Convert Prometheus query_range matrix result to {service: {ts: value}}.
+
+    - Resolves Deployment name from `label_key`, falling back across
+      `k8s_deployment_name`, `deployment`, `k8s_pod_name`, and `pod` (stripping pod hashes).
+    - Skips `load-generator`, `rca-api`, and non-finite (`NaN`/`Inf`) samples so
+      carry-forward preserves the last valid observation.
+    - Combines multiple series for the same (service, timestamp) with `sum` (for
+      additive replica metrics like CPU, Memory, Load) or `max` (for quantiles/ratios).
+    """
     series_map: dict[str, dict[int, float]] = {}
     for item in body.get("data", {}).get("result", []):
-        raw_label = item.get("metric", {}).get(label_key, "")
+        metric_labels = item.get("metric", {})
+        raw_label = metric_labels.get(label_key, "")
+        effective_key = label_key
+        if not raw_label:
+            for candidate in ("k8s_deployment_name", "deployment", "k8s_pod_name", "pod"):
+                if metric_labels.get(candidate):
+                    raw_label = metric_labels[candidate]
+                    effective_key = candidate
+                    break
         if not raw_label:
             continue
-        service = _pod_to_service(raw_label) if label_key == "pod" else raw_label
+
+        service = (
+            _pod_to_service(raw_label)
+            if effective_key in ("pod", "k8s_pod_name")
+            else raw_label
+        )
         if service in ("load-generator", "rca-api"):
             continue
+
         ts_values = series_map.setdefault(service, {})
         for ts, val in item.get("values", []):
             try:
-                ts = int(float(ts))
-                ts_values[ts] = ts_values.get(ts, 0.0) + float(val)
+                ts_int = int(float(ts))
+                fval = float(val) * scale
             except (ValueError, TypeError):
                 continue
+            if not math.isfinite(fval):
+                continue
+            if min_value is not None and fval < min_value:
+                fval = min_value
+            if max_value is not None and fval > max_value:
+                fval = max_value
+
+            if ts_int in ts_values:
+                if agg == "max":
+                    ts_values[ts_int] = max(ts_values[ts_int], fval)
+                else:
+                    ts_values[ts_int] = ts_values[ts_int] + fval
+            else:
+                ts_values[ts_int] = fval
     return series_map
 
 
@@ -211,11 +266,27 @@ def _build_samples_from_prometheus(
     end: int,
     step: int = 15,
     metric_keys: Optional[List[str]] = None,
+    latency_unit: Optional[str] = None,
 ) -> tuple[List[Dict[str, Any]], List[str]]:
-    """Build RCA API MetricSample list from Prometheus cAdvisor CPU & Memory metrics."""
+    """Build RCA API MetricSample list from cAdvisor, kube-state-metrics, and Beyla HTTP/gRPC metrics.
+
+    Units match `rca-api/schemas.py` and `ml/src/rcaeval_loader.py`:
+      - `<service>_cpu`: % of one core (100.0 == 1 core), summed across replicas
+      - `<service>_mem`: bytes, summed across replicas
+      - `<service>_latency`: p90 server latency in seconds
+      - `<service>_latency-50`: p50 server latency in seconds
+      - `<service>_load`: request rate in requests/second, summed across replicas
+      - `<service>_error`: error ratio in [0.0, 1.0] (max of HTTP 5xx / gRPC != OK ratio and deployment unavailability)
+    """
     if not _is_valid_namespace(namespace):
         raise ValueError(f"Invalid namespace: {namespace!r}")
 
+    unit_key = (latency_unit or BEYLA_LATENCY_UNIT or "s").strip().lower()
+    if unit_key not in _LATENCY_UNIT_SCALES:
+        raise ValueError(f"Unsupported latency_unit: {latency_unit!r}. Expected one of {sorted(_LATENCY_UNIT_SCALES)}")
+    latency_scale = _LATENCY_UNIT_SCALES[unit_key]
+
+    # 1. Container CPU (% of one core) & Memory (bytes) from cAdvisor — unchanged
     cpu_q = (
         f'sum by (pod) (rate(container_cpu_usage_seconds_total'
         f'{{namespace="{namespace}",container!="",container!="POD"}}[1m])) * 100'
@@ -224,28 +295,98 @@ def _build_samples_from_prometheus(
         f'sum by (pod) (container_memory_working_set_bytes'
         f'{{namespace="{namespace}",container!="",container!="POD"}})'
     )
-    err_q = (
+
+    # 2. HTTP & gRPC server p90 / p50 latency (seconds), load (req/s), and error ratio (0..1) from Grafana Beyla
+    lat90_q = (
+        f'histogram_quantile(0.90, '
+        f'sum by (k8s_deployment_name, le) (rate(http_server_request_duration_seconds_bucket'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])) '
+        f'or '
+        f'sum by (k8s_deployment_name, le) (rate(rpc_server_call_duration_seconds_bucket'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])))'
+    )
+    lat50_q = (
+        f'histogram_quantile(0.50, '
+        f'sum by (k8s_deployment_name, le) (rate(http_server_request_duration_seconds_bucket'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])) '
+        f'or '
+        f'sum by (k8s_deployment_name, le) (rate(rpc_server_call_duration_seconds_bucket'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])))'
+    )
+    load_q = (
+        f'sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])) '
+        f'or '
+        f'sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m]))'
+    )
+    http_rpc_err_q = (
+        f'((sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}",http_response_status_code=~"5.."}}[1m])) '
+        f'or 0 * sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m]))) '
+        f'/ (sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])) > 0)) '
+        f'or '
+        f'((sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}",rpc_response_status_code!="OK"}}[1m])) '
+        f'or 0 * sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m]))) '
+        f'/ (sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count'
+        f'{{k8s_namespace_name="{namespace}"}}[1m])) > 0))'
+    )
+    avail_err_q = (
         f'1 - clamp_max(max by (deployment) (kube_deployment_status_replicas_available'
         f'{{namespace="{namespace}"}}), 1)'
     )
 
-    cpu_data = _extract_series(_query_prometheus_range(prom_url, cpu_q, start, end, step))
-    mem_data = _extract_series(_query_prometheus_range(prom_url, mem_q, start, end, step))
-    err_data = _extract_series(
-        _query_prometheus_range(prom_url, err_q, start, end, step), label_key="deployment"
+    cpu_data = _extract_series(_query_prometheus_range(prom_url, cpu_q, start, end, step), label_key="pod", agg="sum")
+    mem_data = _extract_series(_query_prometheus_range(prom_url, mem_q, start, end, step), label_key="pod", agg="sum")
+    lat90_data = _extract_series(
+        _query_prometheus_range(prom_url, lat90_q, start, end, step),
+        label_key="k8s_deployment_name",
+        agg="max",
+        scale=latency_scale,
+    )
+    lat50_data = _extract_series(
+        _query_prometheus_range(prom_url, lat50_q, start, end, step),
+        label_key="k8s_deployment_name",
+        agg="max",
+        scale=latency_scale,
+    )
+    load_data = _extract_series(
+        _query_prometheus_range(prom_url, load_q, start, end, step),
+        label_key="k8s_deployment_name",
+        agg="sum",
+    )
+    http_rpc_err_data = _extract_series(
+        _query_prometheus_range(prom_url, http_rpc_err_q, start, end, step),
+        label_key="k8s_deployment_name",
+        agg="max",
+        min_value=0.0,
+        max_value=1.0,
+    )
+    avail_err_data = _extract_series(
+        _query_prometheus_range(prom_url, avail_err_q, start, end, step),
+        label_key="deployment",
+        agg="max",
+        min_value=0.0,
+        max_value=1.0,
     )
 
-    timestamps = sorted(
-        {ts for data in (cpu_data, mem_data, err_data) for svc in data.values() for ts in svc.keys()}
-    )
+    all_data = (cpu_data, mem_data, lat90_data, lat50_data, load_data, http_rpc_err_data, avail_err_data)
+    timestamps = sorted({ts for data in all_data for svc in data.values() for ts in svc.keys()})
     if not timestamps:
         raise RuntimeError(f"No Prometheus samples found in namespace '{namespace}' for {start}..{end}.")
 
-    services = sorted(set(cpu_data.keys()) | set(mem_data.keys()) | set(err_data.keys()))
+    services = sorted({svc for data in all_data for svc in data.keys()})
     if metric_keys is None:
         metric_keys = (
             [f"{svc}_cpu" for svc in services]
             + [f"{svc}_mem" for svc in services]
+            + [f"{svc}_latency" for svc in services]
+            + [f"{svc}_latency-50" for svc in services]
+            + [f"{svc}_load" for svc in services]
             + [f"{svc}_error" for svc in services]
         )
 
@@ -253,7 +394,11 @@ def _build_samples_from_prometheus(
     # Missing samples use the last known value instead of 0.0 to avoid false anomalies.
     cpu_series = {svc: sorted(data.items()) for svc, data in cpu_data.items()}
     mem_series = {svc: sorted(data.items()) for svc, data in mem_data.items()}
-    err_series = {svc: sorted(data.items()) for svc, data in err_data.items()}
+    lat90_series = {svc: sorted(data.items()) for svc, data in lat90_data.items()}
+    lat50_series = {svc: sorted(data.items()) for svc, data in lat50_data.items()}
+    load_series = {svc: sorted(data.items()) for svc, data in load_data.items()}
+    http_rpc_err_series = {svc: sorted(data.items()) for svc, data in http_rpc_err_data.items()}
+    avail_err_series = {svc: sorted(data.items()) for svc, data in avail_err_data.items()}
 
     def _carry_forward(series: dict[str, list[tuple[int, float]]], svc: str, ts: int) -> float:
         points = series.get(svc, [])
@@ -268,19 +413,31 @@ def _build_samples_from_prometheus(
                 hi = mid
         return points[lo - 1][1] if lo > 0 else 0.0
 
+    series_by_suffix = {
+        "cpu": cpu_series,
+        "mem": mem_series,
+        "latency": lat90_series,
+        "latency-50": lat50_series,
+        "load": load_series,
+    }
+
     samples = []
     for ts in timestamps:
         metrics: dict = {}
         for key in metric_keys:
-            if key.endswith("_cpu"):
-                svc = key[:-4]
-                metrics[key] = _carry_forward(cpu_series, svc, ts)
-            elif key.endswith("_mem"):
-                svc = key[:-4]
-                metrics[key] = _carry_forward(mem_series, svc, ts)
-            elif key.endswith("_error"):
-                svc = key[:-6]
-                metrics[key] = _carry_forward(err_series, svc, ts)
+            if "_" not in key:
+                continue
+            svc, suffix = key.rsplit("_", 1)
+            if suffix in series_by_suffix:
+                metrics[key] = _carry_forward(series_by_suffix[suffix], svc, ts)
+            elif suffix == "error":
+                metrics[key] = min(
+                    1.0,
+                    max(
+                        _carry_forward(http_rpc_err_series, svc, ts),
+                        _carry_forward(avail_err_series, svc, ts),
+                    ),
+                )
         samples.append({"time": ts, "metrics": metrics})
 
     return samples, metric_keys
