@@ -93,10 +93,10 @@ Creates:
 - **EKS add-ons**: CoreDNS, kube-proxy, VPC CNI, EBS CSI Driver
 
 ### `modules/ecr`
-Creates one ECR repository per service:
-- `api-gateway`
-- `order-service`
-- `payment-service`
+Creates one ECR repository per service image (13 repositories total):
+- `ad-service`, `cart-service`, `checkout-service`, `currency-service`, `email-service`, `frontend`
+- `payment-service`, `product-catalog-service`, `recommendation-service`, `shipping-service`, `shopping-assistant-service`
+- `load-generator`
 - `rca-api`
 
 Each repository has:
