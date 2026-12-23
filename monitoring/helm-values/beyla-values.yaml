@@ -53,8 +53,8 @@ resources:
     cpu: 50m
     memory: 128Mi
   limits:
-    cpu: 300m
-    memory: 384Mi
+    cpu: 500m
+    memory: 768Mi
 
 config:
   create: true
@@ -64,9 +64,9 @@ config:
         enable: true
     discovery:
       instrument:
-        - k8s_namespace: "^microservices-dev$"
+        - k8s_namespace: "microservices-dev"
       exclude_instrument:
-        - k8s_deployment_name: "^(load-generator|rca-api)$"
+        - k8s_deployment_name: "{load-generator,rca-api}"
     prometheus_export:
       port: 9400
       path: /metrics

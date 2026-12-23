@@ -1,0 +1,116 @@
+[
+  {
+    "scenario": "normal (webhook)",
+    "target_service": "none (healthy)",
+    "alert": "AIOpsHealthyBaseline_49672",
+    "alert_fired": true,
+    "expected_label": "normal",
+    "predicted_label": "normal",
+    "label_correct": true,
+    "confidence": 0.9999,
+    "suspected_services": [
+      "payment-service",
+      "cart-service",
+      "shipping-service"
+    ],
+    "top1_hit": null,
+    "top3_hit": null,
+    "slack_sent": true,
+    "duration_sec": 50.0
+  },
+  {
+    "scenario": "payment_failure",
+    "target_service": "payment-service",
+    "alert": "AIOpsDeploymentUnavailable",
+    "alert_fired": true,
+    "expected_label": "fault",
+    "predicted_label": "fault",
+    "label_correct": true,
+    "confidence": 0.9861,
+    "suspected_services": [
+      "payment-service",
+      "frontend",
+      "checkout-service"
+    ],
+    "top1_hit": true,
+    "top3_hit": true,
+    "slack_sent": true,
+    "duration_sec": 161.5
+  },
+  {
+    "scenario": "memory_leak",
+    "target_service": "recommendation-service",
+    "alert": "AIOpsWorkloadMemoryHigh",
+    "alert_fired": true,
+    "expected_label": "fault",
+    "predicted_label": "fault",
+    "label_correct": true,
+    "confidence": 0.9998,
+    "suspected_services": [
+      "recommendation-service",
+      "frontend",
+      "shipping-service"
+    ],
+    "top1_hit": true,
+    "top3_hit": true,
+    "slack_sent": true,
+    "duration_sec": 153.8
+  },
+  {
+    "scenario": "cpu_stress",
+    "target_service": "ad-service",
+    "alert": "AIOpsWorkloadCpuHigh",
+    "alert_fired": true,
+    "expected_label": "fault",
+    "predicted_label": "fault",
+    "label_correct": true,
+    "confidence": 0.9906,
+    "suspected_services": [
+      "ad-service",
+      "payment-service",
+      "cart-service"
+    ],
+    "top1_hit": true,
+    "top3_hit": true,
+    "slack_sent": true,
+    "duration_sec": 215.4
+  },
+  {
+    "scenario": "db_slowness",
+    "target_service": "redis-cart",
+    "alert": "AIOpsWorkloadCpuHigh",
+    "alert_fired": true,
+    "expected_label": "fault",
+    "predicted_label": "normal",
+    "label_correct": false,
+    "confidence": 0.5171,
+    "suspected_services": [
+      "cart-service",
+      "redis-cart",
+      "checkout-service"
+    ],
+    "top1_hit": false,
+    "top3_hit": true,
+    "slack_sent": true,
+    "duration_sec": 266.1
+  },
+  {
+    "scenario": "network_latency",
+    "target_service": "frontend",
+    "alert": "AIOpsDeploymentUnavailable",
+    "alert_fired": true,
+    "expected_label": "fault",
+    "predicted_label": "fault",
+    "label_correct": true,
+    "confidence": 0.9998,
+    "suspected_services": [
+      "frontend",
+      "cart-service",
+      "ad-service"
+    ],
+    "top1_hit": true,
+    "top3_hit": true,
+    "slack_sent": true,
+    "duration_sec": 189.0
+  }
+]

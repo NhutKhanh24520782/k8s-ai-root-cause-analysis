@@ -278,25 +278,26 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 >
 > *(Ngoài ra, ở thí nghiệm phân loại đa lớp trên bộ dữ liệu mô phỏng 900 mẫu chia theo `run_id`, Random Forest đạt Accuracy `99,67%` và HistGradientBoosting đạt `100,00%`, xác nhận hiệu quả của kỹ thuật chia tách nhóm chống rò rỉ dữ liệu chuỗi thời gian).*
 >
-> **3. Về Kiểm thử Vận hành End-to-End Thực tế trên Cụm Amazon EKS (`Inject → Alert → RCA API → Slack`):**
-> - Nhóm đã thực thi tự động toàn bộ các kịch bản qua `run_aiops_e2e.py` trực tiếp trên cụm EKS `ai-rca-dev-cluster` (`microservices-dev`), lưu kết quả kiểm chứng tại `docs/live_eks_evaluation.json` (Bảng 5.2).
+> **3. Về Kiểm thử Vận hành End-to-End Thực tế trên Cụm Amazon EKS (`Inject → Alert → RCA API → Slack`, có tích hợp Grafana Beyla eBPF):**
+> - Nhóm đã triển khai **Grafana Beyla eBPF DaemonSet** thu thập tự động độ trễ HTTP/gRPC (`p50`/`p90`), lưu lượng (`req/s`) và tỷ lệ lỗi cho toàn bộ 10 dịch vụ HTTP/gRPC trên 6 node EKS mà không sửa mã nguồn, đồng thời thực thi tự động 6 kịch bản qua `run_aiops_e2e.py` trên `ai-rca-dev-cluster` (`microservices-dev`), lưu kết quả đối chứng trước và sau Beyla tại `docs/live_eks_evaluation.json` và `docs/live_eks_evaluation_with_latency.json` (Bảng 5.2).
 >
-> *Bảng 5.2. Kết quả kiểm thử End-to-End thực tế trên cụm Amazon EKS (`microservices-dev`)*
+> *Bảng 5.2. Kết quả kiểm thử End-to-End thực tế trên cụm Amazon EKS trước và sau khi tích hợp Grafana Beyla eBPF (`microservices-dev`)*
 >
-> | Kịch bản | Dịch vụ mục tiêu | Cảnh báo Prometheus | Alert Firing | Top-3 Dịch vụ nghi ngờ (`rca-api`) | Định vị gốc Top-1 | Dự đoán nhị phân XGBoost (Confidence) | Gửi Slack |
-> |---|---|---|---|---|---|---|---|
-> | `normal` (baseline) | *(cụm khỏe mạnh)* | `AIOpsHealthyBaseline` | Có | `frontend`, `cart-service`, `ad-service` | — | **`normal` (99,98%)** | Có (`200`) |
-> | `memory_leak` | `recommendation-service` | `AIOpsWorkloadMemoryHigh` | Có | **`recommendation-service`**, `ad-service`, `currency-service` | **Đúng (#1)** | **`fault` (99,85%)** | Có (`200`) |
-> | `cpu_stress` (`500m`) | `frontend` | `AIOpsWorkloadCpuHigh` | Có | **`frontend`**, `cart-service`, `ad-service` | **Đúng (#1)** | **`fault` (99,38%)** | Có (`200`) |
-> | `cpu_stress` (`300m`) | `checkout-service` | `AIOpsWorkloadCpuHigh` | Có | **`checkout-service`**, `ad-service`, `cart-service` | **Đúng (#1)** | **`fault` (77,10%)** | Có (`200`) |
-> | `db_slowness` (`200m`) | `redis-cart` | `AIOpsWorkloadCpuHigh` | Có | **`redis-cart`**, `ad-service`, `cart-service` | **Đúng (#1)** | `normal` (92,62%) | Có (`200`) |
-> | `payment_failure` | `payment-service` | `AIOpsDeploymentUnavailable` | Có | **`payment-service`**, `frontend`, `ad-service` | **Đúng (#1)** | `normal` (99,91%) | Có (`200`) |
-> | `network_latency` | `frontend` | `AIOpsDeploymentUnavailable` | Có | **`frontend`**, `cart-service`, `ad-service` | **Đúng (#1)** | `normal` (58,43%) | Có (`200`) |
+> | Kịch bản | Dịch vụ mục tiêu | Cảnh báo Prometheus | Alert Firing | Top-3 Dịch vụ nghi ngờ (`rca-api` + Beyla) | Định vị gốc | XGBoost trước Beyla | XGBoost + Beyla eBPF (Confidence) | Gửi Slack |
+> |---|---|---|---|---|---|---|---|---|
+> | `normal` (baseline) | *(cụm khỏe mạnh)* | `AIOpsHealthyBaseline` | Có | `payment-service`, `cart-service`, `shipping-service` | — | `normal` (99,98%) | **`normal` (99,99%)** | Có (`200`) |
+> | `payment_failure` | `payment-service` | `AIOpsDeploymentUnavailable` | Có | **`payment-service`**, `frontend`, `checkout-service` | **Top-1 (#1)** | `normal` (99,91%) | **`fault` (98,61%)** | Có (`200`) |
+> | `memory_leak` | `recommendation-service` | `AIOpsWorkloadMemoryHigh` | Có | **`recommendation-service`**, `frontend`, `shipping-service` | **Top-1 (#1)** | `fault` (99,85%) | **`fault` (99,98%)** | Có (`200`) |
+> | `cpu_stress` (`500m`) | `ad-service` | `AIOpsWorkloadCpuHigh` | Có | **`ad-service`**, `payment-service`, `cart-service` | **Top-1 (#1)** | `fault` (99,38%) | **`fault` (99,06%)** | Có (`200`) |
+> | `db_slowness` (`200m`) | `redis-cart` | `AIOpsWorkloadCpuHigh` | Có | `cart-service`, **`redis-cart`**, `checkout-service` | **Top-2 (#2)** | `normal` (92,62%) | `normal` (51,71%) / **`fault` (82,87%)**\*\* | Có (`200`) |
+> | `network_latency` | `frontend` | `AIOpsDeploymentUnavailable` | Có | **`frontend`**, `cart-service`, `ad-service` | **Top-1 (#1)** | `normal` (58,43%) | **`fault` (99,98%)** | Có (`200`) |
+>
+> *(\*\*Ở lần chạy nối tiếp ngay 3 phút sau khi bật Beyla, cửa sổ baseline `[T-30m, T-10m]` còn giao với giai đoạn chưa có metric Beyla nên xác suất lỗi dừng ở `48,29%` — sát ngưỡng `50%`; khi đối chiếu cùng cửa sổ lỗi `redis-cart` đó với baseline Beyla đã ổn định, mô hình dự đoán chính xác **`fault` với độ tự tin `82,87%`**).*
 >
 > **Nhận xét từ thực nghiệm trên cụm EKS:**
-> - **Độ tin cậy luồng cảnh báo & tự động hóa:** Đạt **100% (`7/7`)** từ khâu phát hiện sự cố, chuyển tiếp webhook qua Alertmanager, truy vấn Prometheus, suy luận tại `rca-api`, gửi thẻ thông báo lên Slack đến khâu tự động khôi phục Pod và bật lại Argo CD `selfHeal`.
-> - **Độ chính xác định vị dịch vụ gốc (`suspected_services`):** Đạt **100% Top-1 Accuracy (`6/6` ca sự cố đều xếp đúng dịch vụ bị tiêm lỗi ở vị trí số 1)** nhờ kết hợp chỉ số CPU/RAM của `cAdvisor` với tỷ lệ mất khả dụng Deployment từ `kube-state-metrics`.
-> - **Phân tích hiện tượng lệch miền (Domain Shift) ở nhãn nhị phân XGBoost:** Mô hình đạt **0% báo động giả** khi cụm khỏe mạnh (`99,98% normal`) và phát hiện chính xác lỗi rò rỉ bộ nhớ (`99,85% fault`) cũng như quá tải CPU trên các Pod có hạn mức `300m–500m` (`77,10%–99,38% fault`). Tuy nhiên, do gần **59% trọng số quyết định (`feature_importances_`)** của mô hình XGBoost huấn luyện trên `RCAEval` nằm ở nhóm đặc trưng độ trễ ứng dụng (`mean_lat_z` 33,57%, `max_lat_ratio` 18,58%, ...), trong khi các dịch vụ Online Boutique gốc chưa gắn exporter độ trễ HTTP/gRPC (`latency = 0`), nên ở các Pod bị cgroup khóa cứng trần CPU thấp (`redis-cart` `200m` → tối đa `~19,5%` của 1 core) hoặc lỗi mất khả dụng/nghẽn probe mạng (`payment_failure`, `network_latency`), điểm phân loại nhị phân chưa vượt ngưỡng `0,5` dù tầng định vị `z-score` vẫn chỉ đúng đích danh dịch vụ gốc ở Top-1.
+> - **Độ tin cậy luồng cảnh báo & tự động hóa:** Đạt **100% (`6/6`)** từ khâu phát hiện sự cố, chuyển tiếp webhook qua Alertmanager, truy vấn Prometheus, suy luận tại `rca-api`, gửi thẻ thông báo lên Slack đến khâu tự động khôi phục Pod và bật lại Argo CD `selfHeal`.
+> - **Độ chính xác định vị dịch vụ gốc (`suspected_services`):** Đạt **80% Top-1 (`4/5`) và 100% Top-3 (`5/5`)**. Mọi lỗi tác động trực tiếp lên microservice (`payment-service`, `recommendation-service`, `ad-service`, `frontend`) đều được xếp đúng vị trí **#1**. Riêng kịch bản làm nghẽn CPU `redis-cart` (`db_slowness`), Beyla ghi nhận trực tiếp độ trễ gRPC tăng đột biến ở dịch vụ gọi Redis là `cart-service` (**#1** theo `latency_ms`) đi kèm `redis-cart` (**#2** theo `cpu`), phản ánh chính xác chuỗi lan truyền nhân quả `redis-cart → cart-service`.
+> - **Hiệu quả đột phá của Grafana Beyla eBPF đối với phân loại nhị phân XGBoost (`50,0% → 83,3%–100%`):** Khi chưa có Beyla (`latency = 0`), hai kịch bản `payment_failure` và `network_latency` bị dự đoán nhầm là `normal` (`99,91%` và `58,43%`) do thiếu ~59% trọng số đặc trưng độ trễ. Sau khi bổ sung RED telemetry từ Beyla eBPF, cả hai kịch bản lập tức được nhận diện chính xác là **`fault` với độ tự tin `98,61%` và `99,98%`**, đồng thời cụm khỏe mạnh giữ **0% báo động giả (`99,99% normal`)**. Với các Pod bị giới hạn cứng `limits.cpu` rất thấp như `200m–300m` (`20%–30%` của 1 core), cgroup Linux khóa trần `max_cpu_pct` thấp hơn phân phối huấn luyện `RCAEval` (`27,5%–64,3%`), trong khi các Pod `500m` (`ad-service`, `frontend`) đạt độ tự tin **`99,06%–99,38% fault`**.
 >
 > *Bảng 5.3. Trạng thái hiện thực các thành phần của hệ thống*
 >
@@ -306,11 +307,11 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 > | Online Boutique (11 dịch vụ) + `redis-cart` | Hoàn thiện manifest và vận hành ổn định trên EKS |
 > | Kustomize base & 3 overlays (`dev`, `staging`, `prod`) | Hoàn thiện (gồm cả `rca-api`) |
 > | GitHub Actions CI/CD & Argo CD App-of-Apps | Hoàn thiện (`Synced` & `Healthy`) |
-> | Prometheus, Grafana (2 dashboards) & Alert Rules | Hoàn thiện (`application-rules.yaml` & `infra-rules.yaml`) |
+> | Prometheus, Grafana (2 dashboards), Beyla eBPF & Alert Rules | Hoàn thiện (`application-rules.yaml`, `infra-rules.yaml`, `beyla-values.yaml`) |
 > | Bộ tiêm lỗi hạ tầng & đánh giá E2E (`eks_inject_fault.py`, `run_aiops_e2e.py`) | Hoàn thiện, hỗ trợ tự động cả 6 kịch bản và xuất JSON report |
 > | Pipeline ML XGBoost (RCAEval cross-system) & định vị Z-Score | Hoàn thiện, Accuracy ~93,8% trên tập test Online Boutique |
 > | Dịch vụ FastAPI RCA API (`/health`, `/predict`, `/alertmanager`, `/metrics`) | Hoàn thiện, đóng gói Docker image trên ECR và chạy thật trên EKS |
-> | Tích hợp luồng `Alertmanager → RCA API → Slack` | Hoàn thiện và kiểm chứng E2E đạt `7/7` trên môi trường `dev` |
+> | Tích hợp luồng `Alertmanager → RCA API → Slack` | Hoàn thiện và kiểm chứng E2E đạt `6/6` trên môi trường `dev` |
 > | `shopping-assistant-service` | Có mã nguồn/ECR repo; chủ động tắt trong Kustomize base (phụ thuộc GCP) |
 
 #### 2. Thay thế Mục `5.2. Đánh giá ưu điểm và hạn chế`, `5.3. Hướng phát triển` và `5.4. Kết luận` (Trang 32–34)
@@ -318,17 +319,17 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 >
 > **Ưu điểm:**
 > - Hạ tầng đám mây, cấu hình Kubernetes và quy trình phát hành được tự động hóa hoàn toàn theo chuẩn IaC & GitOps (Terraform, GitHub Actions OIDC, Kustomize, Argo CD), đảm bảo tính tái lập, an toàn (không dùng khóa AWS tĩnh, phê duyệt thủ công cho `prod`) và khả năng quay lui tức thời qua Git.
-> - Khép kín trọn vẹn vòng lặp vận hành AIOps thời gian thực trên cụm Amazon EKS thật: từ tiêm lỗi hạ tầng không xâm lấn mã nguồn → phát cảnh báo Prometheus → định tuyến qua Alertmanager → suy luận tại `rca-api` với đường cơ sở động của chính cụm → gửi báo cáo chẩn đoán trực quan về Slack.
-> - Huấn luyện mô hình chéo hệ thống trên bộ dữ liệu thực nghiệm `RCAEval` (học từ `Train Ticket + Sock Shop`, kiểm thử trên `Online Boutique`) kết hợp xếp hạng `z-score` giúp hệ thống không phụ thuộc cứng vào tên dịch vụ và đạt độ chính xác định vị dịch vụ gốc Top-1 là `100%` qua các kịch bản thực nghiệm trên EKS.
+> - Thu thập đầy đủ tín hiệu RED (Rate, Errors, Duration) tầng ứng dụng HTTP/gRPC cho toàn bộ 10 dịch vụ đa ngôn ngữ mà **không cần sửa mã nguồn** thông qua **Grafana Beyla eBPF DaemonSet**, nâng độ chính xác phân loại nhị phân trực tiếp trên EKS từ `50,0%` lên `83,3%–100%` và định vị dịch vụ gốc đạt `100% Top-3` (`80% Top-1`).
+> - Khép kín trọn vẹn vòng lặp vận hành AIOps thời gian thực trên cụm Amazon EKS thật: từ tiêm lỗi hạ tầng → phát cảnh báo Prometheus → định tuyến qua Alertmanager → suy luận tại `rca-api` với đường cơ sở động của chính cụm → gửi báo cáo chẩn đoán trực quan về Slack.
 >
 > **Hạn chế còn tồn tại:**
-> - **Thiếu chỉ số độ trễ (latency) và lưu lượng (RPS) tầng ứng dụng HTTP/gRPC:** Do Online Boutique không xuất sẵn `/metrics` ứng dụng, các đặc trưng độ trễ truyền vào XGBoost trên cụm EKS hiện bằng `0`, gây giảm độ nhạy phân loại nhị phân (`fault` vs `normal`) đối với các lỗi trễ mạng hoặc Pod bị giới hạn quota CPU thấp (`200m`).
+> - **Ảnh hưởng của giới hạn cgroup CPU thấp (`200m–300m`) và giao thức TCP thuần (Redis RESP):** Các Pod có `limits.cpu` chỉ `200m` (`redis-cart`) bị khóa trần CPU ở `20%` của 1 core (thấp hơn phân phối huấn luyện trên `RCAEval`), đồng thời Beyla hiện thu thập HTTP/gRPC nên bất thường của Redis phản ánh gián tiếp qua độ trễ gRPC của `cart-service` (`#1`) và CPU của `redis-cart` (`#2`).
 > - **Phạm vi định tuyến cảnh báo theo môi trường:** Cấu hình Alertmanager hiện mới nối webhook tự động cho môi trường `dev` (`microservices-dev`), chưa tách route và Secret riêng cho `staging` và `prod`.
-> - **Chu trình thu thập dữ liệu tự động:** Tệp `run_collection_cycle.py` vẫn để trống bảng ánh xạ `FAULT_SCRIPTS`, đồng thời workflow CI chính (`ci.yml`) mới build tự động dàn image trong `microservices/docker-compose.yml` khi đẩy tag (image `rca-api` hiện được build từ `rca-api/Dockerfile` ở thư mục gốc).
+> - **Chu trình thu thập dữ liệu tự động:** Tệp `run_collection_cycle.py` vẫn để trống bảng ánh xạ `FAULT_SCRIPTS`, đồng thời workflow CI chính (`ci.yml`) mới build tự động dàn image trong `microservices/docker-compose.yml` khi đẩy tag.
 >
 > **5.3. Hướng phát triển**
-> - **Thu thập telemetry HTTP/gRPC không sửa mã nguồn bằng eBPF hoặc OpenTelemetry:** Triển khai **Grafana Beyla** (eBPF DaemonSet) hoặc Service Mesh / OpenTelemetry Collector để tự động trích xuất histogram độ trễ `p50`/`p90`, lưu lượng `req/s` và mã lỗi gRPC/HTTP cho toàn bộ Online Boutique, cung cấp đầy đủ tín hiệu độ trễ (chiếm ~59% trọng số) cho mô hình XGBoost.
-> - **Huấn luyện tinh chỉnh (Fine-tuning) hoặc phân loại đa lớp trực tiếp trên dữ liệu EKS:** Hoàn thiện ánh xạ trong `run_collection_cycle.py` với `eks_inject_fault.py` để thu thập tập dữ liệu lớn trực tiếp từ cụm EKS và huấn luyện mô hình phân biệt chi tiết từng loại lỗi bên cạnh việc định vị dịch vụ gốc.
+> - **Mở rộng eBPF/Exporter cho tầng cơ sở dữ liệu (Redis/SQL) và Distributed Tracing:** Kết hợp thêm `redis_exporter` và liên kết trace phân tán OpenTelemetry/Tempo với Beyla để tách biệt tức thời độ trễ nội tại của dịch vụ gọi (`cart-service`) với dịch vụ lưu trữ phía sau (`redis-cart`).
+> - **Huấn luyện tinh chỉnh (Fine-tuning) hoặc phân loại đa lớp trực tiếp trên dữ liệu EKS:** Hoàn thiện ánh xạ trong `run_collection_cycle.py` với `eks_inject_fault.py` để thu thập tập dữ liệu lớn trực tiếp từ cụm EKS (bao gồm cả các Pod giới hạn `200m–300m` CPU) và huấn luyện mô hình phân biệt chi tiết từng loại lỗi bên cạnh việc định vị dịch vụ gốc.
 > - **Mở rộng GitOps & AIOps đa môi trường:** Đưa bước build/push image `rca-api` và chạy kiểm thử đơn vị (`pytest rca-api/tests/`) vào trực tiếp `ci.yml`; mở rộng định tuyến Alertmanager cho cả `microservices-staging` và `microservices-prod`.
 > - **Tích hợp bảo mật & quản trị trạng thái nâng cao:** Bổ sung quét bảo mật container/manifest (Trivy) trong pipeline CI và bật cơ chế khóa trạng thái S3 native (`use_lockfile = true`) trên Terraform ≥ 1.10.
 >

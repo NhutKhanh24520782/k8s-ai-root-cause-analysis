@@ -9,7 +9,7 @@
   - `currency-service:v3.0.3` (Node.js `@grpc/grpc-js` — gRPC `:7000` server)
 - **Scrape Endpoint:** `GET http://<beyla-pod-ip>:9400/metrics` (`prometheus_export.port: 9400`, `path: /metrics`)
 
-> **Verification Note:** All metric names, `# TYPE` declarations, histogram bucket boundaries (`le`), and status-code label values below were captured directly via `curl /metrics` against `docker.io/grafana/beyla:3.46.0` instrumenting the compiled Online Boutique `v3.0.3` container images. Live EKS node verification remains pending until `ai-rca-dev-cluster` is started.
+> **Verification Note:** All metric names, `# TYPE` declarations, histogram bucket boundaries (`le`), status-code label values, and Kubernetes metadata labels (`k8s_namespace_name`, `k8s_deployment_name`, `k8s_pod_name`) below have been verified both locally and **live on Amazon EKS (`ai-rca-dev-cluster`, 6 `t3.medium` AL2023 nodes)** across all 10 HTTP/gRPC Online Boutique deployments in `microservices-dev`.
 
 ---
 

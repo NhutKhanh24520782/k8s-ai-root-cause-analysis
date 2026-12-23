@@ -248,7 +248,8 @@ def inject_network_latency(namespace: str, pod: str, container: str, delay_ms: i
     AIOpsDeploymentUnavailable.
     """
     debug_name = f"fault-netem-{uuid.uuid4().hex[:8]}"
-    shell_cmd = f"tc qdisc replace dev eth0 root netem delay {delay_ms}ms && echo netem-applied"
+    # Sleep briefly before printing/exiting so `kubectl debug --attach` captures stdout reliably after image pull.
+    shell_cmd = f"tc qdisc replace dev eth0 root netem delay {delay_ms}ms && sleep 1 && echo netem-applied"
     print(f"[*] Injecting +{delay_ms}ms network latency into pod {namespace}/{pod}...")
     res = subprocess.run(
         [
@@ -259,7 +260,19 @@ def inject_network_latency(namespace: str, pod: str, container: str, delay_ms: i
         capture_output=True,
         text=True,
     )
-    if res.returncode != 0 or "netem-applied" not in res.stdout:
+    applied = res.returncode == 0 and "netem-applied" in res.stdout
+    if not applied:
+        # Fallback: when image pull delays attach, check ephemeral container logs / exitCode directly.
+        logs = run_cmd(["kubectl", "logs", "-n", namespace, pod, "-c", debug_name], check=False)
+        exit_code = run_cmd(
+            [
+                "kubectl", "get", "pod", pod, "-n", namespace,
+                "-o", f'jsonpath={{.status.ephemeralContainerStatuses[?(@.name=="{debug_name}")].state.terminated.exitCode}}',
+            ],
+            check=False,
+        ).stdout.strip()
+        applied = ("netem-applied" in logs.stdout) or (exit_code == "0")
+    if not applied:
         raise RuntimeError(f"tc netem failed: {(res.stderr or res.stdout).strip()}")
     print(f"[OK] Latency applied; holding for {duration}s (use --restore to remove).")
     time.sleep(duration)

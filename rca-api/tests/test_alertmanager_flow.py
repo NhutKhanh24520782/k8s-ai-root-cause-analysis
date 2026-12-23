@@ -464,6 +464,10 @@ def test_helm_values_and_prometheus_rules_manifests_are_valid():
     assert beyla_values["serviceMonitor"]["enabled"] is True
     assert beyla_values["serviceMonitor"]["additionalLabels"]["release"] == "kube-prometheus-stack"
     assert beyla_values["config"]["data"]["attributes"]["kubernetes"]["enable"] is True
+    instrument_rules = beyla_values["config"]["data"]["discovery"]["instrument"]
+    exclude_rules = beyla_values["config"]["data"]["discovery"]["exclude_instrument"]
+    assert instrument_rules == [{"k8s_namespace": "microservices-dev"}]
+    assert exclude_rules == [{"k8s_deployment_name": "{load-generator,rca-api}"}]
 
     app_rules_doc = yaml.safe_load(
         (REPO_ROOT / "monitoring/prometheus-rules/dev/application-rules.yaml").read_text(encoding="utf-8")
@@ -533,4 +537,65 @@ def test_grafana_dashboards_and_rca_servicemonitor_are_valid():
     assert "rca_fault_probability" in rca_exprs
     assert "rca_alertmanager_webhooks_total" in rca_exprs
     assert "rca_alertmanager_processing_errors_total" in rca_exprs
+
+
+def test_alertmanager_webhook_falls_back_to_recent_baseline_on_fresh_prometheus(monkeypatch):
+    """When Prometheus started <10m ago so [startsAt-30m, startsAt-10m] is empty,
+    rca-api falls back to [startsAt-10m, fault_start-15s] instead of failing.
+    """
+    from datetime import datetime, timezone
+
+    starts_at_ts = 1_735_000_000
+    prom_boot_ts = starts_at_ts - 540  # Prometheus booted 9m ago (< 10m)
+
+    def fake_query(prom_url: str, promql: str, start: int, end: int, step: int = 15) -> dict:
+        if end < prom_boot_ts:
+            return _matrix([])
+        actual_start = max(start, prom_boot_ts)
+        times = list(range(actual_start, end + 1, 15))
+        pts = [(t, 5.0) for t in times]
+        mem_pts = [(t, 64 * MIB) for t in times]
+        table = {
+            "cpu": _matrix([({"pod": "frontend-697f59bb6d-x1a2b"}, pts)]),
+            "mem": _matrix([({"pod": "frontend-697f59bb6d-x1a2b"}, mem_pts)]),
+            "lat90": _matrix([({"k8s_deployment_name": "frontend"}, [(t, 0.02) for t in times])]),
+            "lat50": _matrix([({"k8s_deployment_name": "frontend"}, [(t, 0.01) for t in times])]),
+            "load": _matrix([({"k8s_deployment_name": "frontend"}, [(t, 20.0) for t in times])]),
+            "http_rpc_err": _matrix([({"k8s_deployment_name": "frontend"}, [(t, 0.0) for t in times])]),
+            "avail_err": _matrix([]),
+        }
+        return _dispatch_by_query(promql, table)
+
+    slack_calls: List[Dict[str, Any]] = []
+    monkeypatch.setattr(rca_main, "_DEDUP_CACHE", {})
+    monkeypatch.setattr(rca_main, "_wait_for_starts_at", lambda *a, **kw: None)
+    monkeypatch.setattr(rca_main, "_query_prometheus_range", fake_query)
+    monkeypatch.setattr(rca_main, "SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T00/B00/MOCK")
+    monkeypatch.setattr(rca_main, "_send_slack_notification", lambda **kwargs: slack_calls.append(kwargs))
+
+    payload = {
+        "receiver": "rca-webhook",
+        "status": "firing",
+        "alerts": [
+            {
+                "status": "firing",
+                "labels": {
+                    "alertname": "AIOpsHealthyBaseline",
+                    "service": "frontend",
+                    "namespace": "microservices-dev",
+                    "env": "dev",
+                },
+                "startsAt": datetime.fromtimestamp(starts_at_ts, tz=timezone.utc).isoformat(),
+                "fingerprint": "freshprom01",
+            }
+        ],
+    }
+
+    with TestClient(rca_main.app) as client:
+        resp = client.post("/alertmanager", json=payload)
+        assert resp.status_code == 200
+
+    assert len(slack_calls) == 1
+    assert slack_calls[0]["predicted_rca"] == "normal"
+
 
