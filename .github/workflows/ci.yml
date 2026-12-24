@@ -108,86 +108,87 @@ jobs:
           sarif_file: checkov.sarif
         continue-on-error: true
 
-  # sonarqube:
-  #   name: Security — SonarQube Cloud
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     contents: read
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #       with:
-  #         fetch-depth: 0
+  sonarqube:
+    name: Security — SonarQube Cloud
+    runs-on: ubuntu-latest
+    if: false #disable temporary
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-  #     - name: SonarQube Cloud Scan
-  #       uses: SonarSource/sonarqube-scan-action@v8
-  #       env:
-  #         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-  #       with:
-  #         args: >
-  #           -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-  #           -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-  #           -Dsonar.sources=microservices/services
+      - name: SonarQube Cloud Scan
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.sources=microservices/services
 
-  #     - name: Fetch SonarQube issue counts & print table/annotations
-  #       if: always()
-  #       env:
-  #         SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-  #         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-  #         SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
-  #         PR_NUMBER: ${{ github.event.pull_request.number }}
-  #       run: |
-  #         python3 - <<'EOF'
-  #         import json, os, urllib.parse, urllib.request
+      - name: Fetch SonarQube issue counts & print table/annotations
+        if: always()
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.parse, urllib.request
 
-  #         host = os.environ.get("SONAR_HOST_URL", "").rstrip("/")
-  #         token = os.environ.get("SONAR_TOKEN", "")
-  #         project = os.environ.get("SONAR_PROJECT_KEY", "")
-  #         pr = os.environ.get("PR_NUMBER", "")
+          host = os.environ.get("SONAR_HOST_URL", "").rstrip("/")
+          token = os.environ.get("SONAR_TOKEN", "")
+          project = os.environ.get("SONAR_PROJECT_KEY", "")
+          pr = os.environ.get("PR_NUMBER", "")
 
-  #         if not (host and token and project):
-  #             print("::warning::SonarQube env missing; skip summary fetch.")
-  #             raise SystemExit(0)
+          if not (host and token and project):
+              print("::warning::SonarQube env missing; skip summary fetch.")
+              raise SystemExit(0)
 
-  #         params = {
-  #             "componentKeys": project,
-  #             "resolved": "false",
-  #             "ps": "500",
-  #         }
-  #         if pr:
-  #             params["pullRequest"] = pr
+          params = {
+              "componentKeys": project,
+              "resolved": "false",
+              "ps": "500",
+          }
+          if pr:
+              params["pullRequest"] = pr
 
-  #         url = f"{host}/api/issues/search?{urllib.parse.urlencode(params)}"
-  #         req = urllib.request.Request(url)
-  #         import base64
-  #         auth = base64.b64encode(f"{token}:".encode()).decode()
-  #         req.add_header("Authorization", f"Basic {auth}")
+          url = f"{host}/api/issues/search?{urllib.parse.urlencode(params)}"
+          req = urllib.request.Request(url)
+          import base64
+          auth = base64.b64encode(f"{token}:".encode()).decode()
+          req.add_header("Authorization", f"Basic {auth}")
 
-  #         with urllib.request.urlopen(req, timeout=20) as resp:
-  #             data = json.loads(resp.read().decode())
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              data = json.loads(resp.read().decode())
 
-  #         sev_counts = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 0, "MINOR": 0, "INFO": 0}
-  #         for issue in data.get("issues", []):
-  #             sev = (issue.get("severity") or "INFO").upper()
-  #             sev_counts[sev] = sev_counts.get(sev, 0) + 1
-  #             comp = issue.get("component", "").split(":")[-1]
-  #             line = issue.get("line") or 1
-  #             msg = (issue.get("message") or "").replace("\n", " ")
-  #             if sev in ("BLOCKER", "CRITICAL"):
-  #                 print(f"::error file={comp},line={line}::[SonarQube {sev}] {msg}")
-  #             elif sev == "MAJOR":
-  #                 print(f"::warning file={comp},line={line}::[SonarQube {sev}] {msg}")
+          sev_counts = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 0, "MINOR": 0, "INFO": 0}
+          for issue in data.get("issues", []):
+              sev = (issue.get("severity") or "INFO").upper()
+              sev_counts[sev] = sev_counts.get(sev, 0) + 1
+              comp = issue.get("component", "").split(":")[-1]
+              line = issue.get("line") or 1
+              msg = (issue.get("message") or "").replace("\n", " ")
+              if sev in ("BLOCKER", "CRITICAL"):
+                  print(f"::error file={comp},line={line}::[SonarQube {sev}] {msg}")
+              elif sev == "MAJOR":
+                  print(f"::warning file={comp},line={line}::[SonarQube {sev}] {msg}")
 
-  #         lines = [
-  #             "### 🔍 SonarQube Issues Summary",
-  #             "| Severity | Count |",
-  #             "|---|---:|",
-  #         ]
-  #         for k in ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]:
-  #             lines.append(f"| {k} | {sev_counts.get(k, 0)} |")
+          lines = [
+              "### 🔍 SonarQube Issues Summary",
+              "| Severity | Count |",
+              "|---|---:|",
+          ]
+          for k in ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]:
+              lines.append(f"| {k} | {sev_counts.get(k, 0)} |")
 
-  #         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-  #             out.write("\n".join(lines) + "\n")
-  #         EOF
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          EOF
 
   trivy-fs:
     name: Security — Trivy (FS & Secrets)
@@ -268,7 +269,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-pr:
     name: Build check (Docker Compose)
-    needs: [validate, checkov, sonarqube, trivy-fs]
+    needs: [validate, checkov, trivy-fs]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
@@ -296,7 +297,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-and-push:
     name: Build & push to ECR
-    needs: [validate, checkov, sonarqube, trivy-fs]
+    needs: [validate, checkov, trivy-fs]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults:
