@@ -50,32 +50,43 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
+
       - name: Run Checkov
+        continue-on-error: true # Tạm bỏ qua nếu Checkov CLI/action lỗi runtime
         uses: bridgecrewio/checkov-action@v3
         with:
           directory: microservices
-          framework: dockerfile docker_compose
+          framework: dockerfile,docker_compose
           output_format: cli,sarif,json
-          output_file_path: console,checkov.sarif,checkov.json
-          soft_fail: true # still pass if fail
+          soft_fail: true
 
       - name: Summarize Checkov counts to Step Summary & Annotations
         if: always()
         shell: bash
         run: |
           python3 - <<'EOF'
-          import json, os
+          import glob, json, os
 
-          path = "checkov.json"
+          candidates = [
+              "checkov.json",
+              "checkov_report.json",
+              "results_json.json",
+              *glob.glob("**/checkov*.json", recursive=True),
+              *glob.glob("**/results*.json", recursive=True),
+          ]
+          path = next((p for p in candidates if os.path.isfile(p)), None)
+
           counts = {"FAILED": 0, "PASSED": 0, "SKIPPED": 0}
           by_sev = {}
 
-          if os.path.exists(path):
+          if path:
               with open(path, "r", encoding="utf-8") as f:
                   data = json.load(f)
               results = data if isinstance(data, list) else [data]
               for block in results:
-                  summary = block.get("summary", {})
+                  if not isinstance(block, dict):
+                      continue
+                  summary = block.get("summary") or {}
                   for k in counts:
                       counts[k] += int(summary.get(k, 0) or 0)
                   failed = (block.get("results") or {}).get("failed_checks") or []
@@ -90,11 +101,16 @@ jobs:
                           print(f"::error file={file_path},line={line}::[Checkov {sev}] {check_id}: {msg}")
                       else:
                           print(f"::warning file={file_path},line={line}::[Checkov {sev}] {check_id}: {msg}")
+          else:
+              print("::warning::Không tìm thấy file JSON của Checkov để tổng hợp bảng.")
 
           md = [
               "### 🛡️ Checkov Summary",
+              f"_Source: `{path or 'not found'}`_",
+              "",
               "| Severity / Metric | Count |",
               "|---|---:|",
+              f"| FAILED | {counts['FAILED']} |",
           ]
           for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]:
               if sev in by_sev:
@@ -105,11 +121,12 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write("\n".join(md) + "\n")
           EOF
+
       - name: Upload Checkov SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: checkov.sarif
+          sarif_file: checkov_report.sarif
         continue-on-error: true
 
   sonarqube:
