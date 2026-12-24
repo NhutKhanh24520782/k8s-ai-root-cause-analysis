@@ -9,6 +9,13 @@ on:
       - "v*"
   pull_request:
     branches: [main]
+  
+  workflow_dispatch:
+    inputs:
+      skip_sonarqube:
+        description: "Bỏ qua bước quét SonarQube khi chạy tay"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
