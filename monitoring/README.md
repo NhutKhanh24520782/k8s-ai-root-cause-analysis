@@ -9,20 +9,11 @@ This directory contains the Helm values and Grafana dashboards for the observabi
 | Component | Purpose |
 |---|---|
 | `kube-prometheus-stack` | Helm chart bundling Prometheus Operator, Prometheus, Grafana, Alertmanager, `kube-state-metrics`, and `node-exporter` |
-<<<<<<< HEAD
-| **Prometheus** | Collects cluster, node, pod, and container metrics across namespaces (`monitoring`, `microservices`) |
-| **Grafana** | Visualizes microservice resource utilization and cluster health |
-| **cAdvisor / kubelet** | Exposes container CPU, memory, and pod network metrics for `microservices` workloads |
-| **kube-state-metrics** | Exposes Kubernetes Deployment/Pod readiness, availability, and restart counts |
-
-> **Note on Application Metrics:** The current Online Boutique microservices communicate primarily over gRPC (`frontend` HTTP `:8080` with `/_healthz`; backend services via gRPC) and do not expose a Prometheus `/metrics` endpoint out of the box. Therefore, `prometheus.additionalServiceMonitors` in `helm-values/kube-prometheus-stack-values.yaml` is intentionally empty (`[]`) to avoid failing scrape targets. When OpenTelemetry Collector or `/metrics` instrumentation is added later, add matching `ServiceMonitor` definitions there.
-=======
 | **Prometheus** | Collects cluster, node, pod, and container metrics across namespaces (`monitoring`, `microservices-dev`, `microservices-staging`, `microservices-prod`) |
 | **Grafana** | Visualizes microservice resource utilization and cluster health |
 | **cAdvisor / kubelet** | Exposes container CPU, memory, and pod network metrics for workload namespaces |
 | **kube-state-metrics** | Exposes Kubernetes Deployment/Pod readiness, availability, and restart counts |
 | **Grafana Beyla (eBPF)** | Zero-code eBPF DaemonSet (`helm-values/beyla-values.yaml`) exporting HTTP & gRPC server latency histograms (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*`), request rate, and status codes for `microservices-dev` (see [docs/beyla_metrics_schema.md](../docs/beyla_metrics_schema.md)) |
->>>>>>> main
 
 ---
 
@@ -34,52 +25,36 @@ monitoring/
 ├── helm-values/
 │   ├── beyla-values.yaml
 │   └── kube-prometheus-stack-values.yaml
-<<<<<<< HEAD
-=======
 ├── prometheus-rules/
 │   ├── dev/
 │   │   ├── application-rules.yaml
 │   │   └── infra-rules.yaml
 ├── test-slack.yaml
->>>>>>> main
 └── grafana-dashboards/
     ├── microservices-overview.json
     └── rca-model-monitoring.json
 ```
 
-<<<<<<< HEAD
-=======
 Prometheus alert rules are maintained as `PrometheusRule` manifests in `prometheus-rules/`, grouped by environment.
 
->>>>>>> main
 ---
 
 ## 3. Prerequisites
 
 - Accessible Amazon EKS cluster with `kubectl` and `helm` (>= 3.14) configured.
-<<<<<<< HEAD
-- `microservices` namespace and workloads deployed via `kubectl apply -k kubernetes/overlays/dev` (or ArgoCD).
-=======
 - Dev workloads deployed in `microservices-dev` via `kubectl apply -k kubernetes/overlays/dev` (or ArgoCD).
->>>>>>> main
 
 Verify the cluster and workloads:
 
 ```bash
 kubectl get nodes
-<<<<<<< HEAD
-kubectl get pods,svc -n microservices
-=======
 kubectl get pods,svc -n microservices-dev
->>>>>>> main
 ```
 
 ---
 
 ## 4. Deploy the Monitoring Stack
 
-<<<<<<< HEAD
-=======
 ### Configure Slack webhooks
 
 The Alertmanager configuration uses two Slack Incoming Webhooks: one for infrastructure alerts and one for application alerts. Create two local files containing the respective webhook URLs (one URL per file). Keep these files outside the repository and restrict access to them; do not commit webhook URLs [Tutorial: how to get Webhook URL of Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
@@ -101,7 +76,6 @@ Replace the example file paths with the paths to your local files. Create or upd
 
 ### Install or upgrade the Helm release
 
->>>>>>> main
 ```bash
 helm repo add prometheus-community \
   https://prometheus-community.github.io/helm-charts
@@ -121,8 +95,6 @@ Verify pods and services in `monitoring`:
 kubectl get pods,svc -n monitoring
 ```
 
-<<<<<<< HEAD
-=======
 ### Install Grafana Beyla (eBPF HTTP/gRPC Telemetry)
 
 Deploy Beyla in `monitoring` with a `ServiceMonitor` labeled `release: kube-prometheus-stack` so Prometheus scrapes per-Deployment HTTP and gRPC latency histograms, request rates, and status codes without modifying Online Boutique code:
@@ -173,7 +145,6 @@ kubectl get prometheusrules -n monitoring
 
 The Alertmanager routes alerts with `category: infrastructure` or `category: application` to their corresponding Slack webhook. Application alerts should include a `service` label so the Slack message can identify the affected service.
 
->>>>>>> main
 ---
 
 ## 5. Access Prometheus & Grafana
@@ -184,21 +155,12 @@ The Alertmanager routes alerts with `category: infrastructure` or `category: app
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
-<<<<<<< HEAD
-Open `http://localhost:9090` and verify metrics for the `microservices` namespace:
-
-```promql
-kube_deployment_status_replicas_ready{namespace="microservices"}
-sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="microservices",container!="",container!="POD"}[5m]))
-sum by (pod) (container_memory_working_set_bytes{namespace="microservices",container!="",container!="POD"})
-=======
 Open `http://localhost:9090` and verify metrics for the `microservices-dev` namespace:
 
 ```promql
 kube_deployment_status_replicas_ready{namespace="microservices-dev"}
 sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="microservices-dev",container!="",container!="POD"}[5m]))
 sum by (pod) (container_memory_working_set_bytes{namespace="microservices-dev",container!="",container!="POD"})
->>>>>>> main
 ```
 
 ### Grafana
@@ -216,15 +178,6 @@ kubectl get secret kube-prometheus-stack-grafana \
 echo
 ```
 
-<<<<<<< HEAD
-Import `monitoring/grafana-dashboards/microservices-overview.json` via **Dashboards → New → Import** to view:
-
-- Deployment ready & available replicas
-- Pod CPU usage (cores)
-- Pod memory working set (bytes)
-- Pod network RX/TX throughput
-- Container restarts (15m)
-=======
 Import `monitoring/grafana-dashboards/microservices-overview.json` and `monitoring/grafana-dashboards/rca-model-monitoring.json` via **Dashboards → New → Import** (both include a `Namespace` selector defaulting to `microservices-dev`):
 
 - **`microservices-overview.json` (*Microservices & Beyla RED Overview*):**
@@ -234,7 +187,6 @@ Import `monitoring/grafana-dashboards/microservices-overview.json` and `monitori
 - **`rca-model-monitoring.json` (*RCA Model & Alertmanager Monitoring*):**
   - `rca-api` target availability, latest prediction confidence, latest `fault_probability`, deduped/errored webhook counts
   - `/predict` throughput, p95/p50 model inference latency, predictions by label (`normal` vs `fault`), and Alertmanager webhook lifecycle (`received`, `processing`, `success`, `error`)
->>>>>>> main
 
 ---
 
@@ -246,16 +198,11 @@ Import `monitoring/grafana-dashboards/microservices-overview.json` and `monitori
 | Prometheus evaluation interval | `15s` |
 | Prometheus retention | `7d` |
 | Grafana persistence | `10Gi` (`gp2`) |
-<<<<<<< HEAD
-=======
 | Grafana deployment strategy | `Recreate` (PVC is `ReadWriteOnce`) |
->>>>>>> main
 | Alertmanager | Enabled |
 | `kube-state-metrics` | Enabled |
 | `node-exporter` | Enabled |
 | `additionalServiceMonitors` | `[]` (uses cAdvisor / kube-state-metrics / node-exporter) |
-<<<<<<< HEAD
-=======
 
 ---
 
@@ -434,4 +381,3 @@ Tất cả dùng metric có sẵn của cAdvisor/kube-state-metrics nên áp d�
 - Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`.
 
 Alertmanager hiện chỉ route `env=dev` tới `microservices-dev`. Muốn bật staging/prod, cần thêm rule labels và route/receiver tương ứng, đồng thời tạo Secret trong namespace `microservices-staging` hoặc `microservices-prod`.
->>>>>>> main

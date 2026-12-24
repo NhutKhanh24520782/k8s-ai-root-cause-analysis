@@ -10,6 +10,7 @@
 This directory will contain project-level documentation that does not belong in a single component's directory: architecture decision records, the agreed dataset schema, the experiment methodology, evaluation results, and demo instructions.
 
 Documentation here must clearly distinguish between:
+
 - **Design intent** — what the team plans to build.
 - **Measured results** — what was actually observed, tested, or evaluated.
 
@@ -20,7 +21,7 @@ Do not create placeholder documents with no content. Documents will be added whe
 ## Planned Documents
 
 | Document | Phase | Contents |
-|----------|-------|----------|
+| ---------- | ------- | ---------- |
 | `architecture.md` | Phase 3+ | Detailed description of the provisioned AWS infrastructure, network topology, and EKS configuration. Written after Terraform apply. |
 | `dataset-schema.md` | Phase 7 | Agreed-upon feature schema for the ML training dataset. This must be signed off by the team before any training code or API schema is written. |
 | `experiment-methodology.md` | Phase 7 | Description of how controlled incidents are generated, what parameters are varied, how many runs are collected per label, and how data quality is validated. |

@@ -10,11 +10,7 @@ Dự án áp dụng triệt để nguyên lý GitOps:
 
 1. **GitHub Actions chỉ làm CI:**
    - Kích hoạt khi Developer push một Git Tag (vd: `v1.0.1`).
-<<<<<<< HEAD
-   - Kiểm tra syntax, chạy test, build Docker image cho 4 dịch vụ (`api-gateway`, `order-service`, `payment-service`, `rca-api`).
-=======
    - Kiểm tra syntax, build Docker image cho dàn dịch vụ Online Boutique và `rca-api`.
->>>>>>> main
    - Push image lên Amazon ECR với tag định danh `v1.0.1` và `latest`.
    - **Tuyệt đối không can thiệp** vào Kubernetes cluster.
 
@@ -36,29 +32,18 @@ Dự án áp dụng triệt để nguyên lý GitOps:
 
 ## 2. Cấu Trúc Thư Mục GitOps
 
-<<<<<<< HEAD
-```
-=======
 ```text
->>>>>>> main
 k8s-ai-root-cause-analysis/
 ├── .github/workflows/
 │   ├── ci.yml                 # CI: Build & Push ECR theo Git Tag
 │   └── cd-approve.yml         # CD: Manual workflow_dispatch approve tag
 │
 ├── kubernetes/
-<<<<<<< HEAD
-│   ├── base/                  # Manifests gốc (api-gateway, order, payment, rca-api)
-│   │   ├── api-gateway/
-│   │   ├── order-service/
-│   │   ├── payment-service/
-=======
 │   ├── base/                  # Manifests gốc (Online Boutique + redis-cart + rca-api)
 │   │   ├── frontend/
 │   │   ├── checkout-service/
 │   │   ├── payment-service/
 │   │   ├── redis-cart/
->>>>>>> main
 │   │   ├── rca-api/
 │   │   └── kustomization.yaml
 │   └── overlays/              # Cấu hình theo môi trường

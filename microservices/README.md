@@ -40,7 +40,7 @@ microservices/
 ## Danh sách service
 
 | Service | Vai trò chính |
-|---|---|
+| --- | --- |
 | `frontend` | Giao diện và entry point của ứng dụng |
 | `loadgenerator` | Sinh traffic tự động để tạo workload |
 | `adservice` | Cung cấp quảng cáo |
@@ -75,7 +75,7 @@ cp .env.example .env
 Các biến thường dùng:
 
 | Biến | Mục đích |
-|---|---|
+| --- | --- |
 | `IMAGE_TAG` | Tag dùng cho các Docker image local |
 | `ORDER_DB_PASSWORD` | Mật khẩu database Order |
 | `PAYMENT_DB_PASSWORD` | Mật khẩu database Payment |

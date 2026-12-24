@@ -410,7 +410,7 @@ kubectl create secret generic slack-webhooks \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-2. `slack-webhook-secret` in `microservices-dev` (used by `rca-api` to post AI Root-Cause Analysis cards):
+1. `slack-webhook-secret` in `microservices-dev` (used by `rca-api` to post AI Root-Cause Analysis cards):
 
 ```bash
 kubectl create namespace microservices-dev --dry-run=client -o yaml | kubectl apply -f -
@@ -440,7 +440,7 @@ helm upgrade --install kube-prometheus-stack \
   --timeout 10m
 ```
 
-2. Deploy **Grafana Beyla** (`monitoring/helm-values/beyla-values.yaml`) as an eBPF DaemonSet with a `ServiceMonitor` (`release: kube-prometheus-stack`) to export zero-code HTTP & gRPC server latency histograms, request rates, and status codes (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*` — full verified schema in [docs/beyla_metrics_schema.md](docs/beyla_metrics_schema.md)):
+1. Deploy **Grafana Beyla** (`monitoring/helm-values/beyla-values.yaml`) as an eBPF DaemonSet with a `ServiceMonitor` (`release: kube-prometheus-stack`) to export zero-code HTTP & gRPC server latency histograms, request rates, and status codes (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*` — full verified schema in [docs/beyla_metrics_schema.md](docs/beyla_metrics_schema.md)):
 
 ```bash
 helm upgrade --install beyla \
@@ -458,7 +458,7 @@ kubectl port-forward -n monitoring svc/beyla 9400:9400
 curl -s http://127.0.0.1:9400/metrics | grep -E "^(http_server_request_duration_seconds|rpc_server_call_duration_seconds)_count" | head -n 20
 ```
 
-3. Apply the Online Boutique `PrometheusRule` manifests (resource + HTTP/gRPC latency & error rules):
+1. Apply the Online Boutique `PrometheusRule` manifests (resource + HTTP/gRPC latency & error rules):
 
 ```bash
 kubectl wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --timeout=120s
@@ -520,7 +520,7 @@ python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json doc
 Executed live on `ai-rca-dev-cluster` (`microservices-dev`) with **Grafana Beyla eBPF** HTTP/gRPC RED telemetry enabled across all 6 EKS worker nodes (`docs/live_eks_evaluation_with_latency.json`, compared against the pre-Beyla cAdvisor-only baseline in `docs/live_eks_evaluation.json`):
 
 | Scenario | Target Service | Injection Method | Prometheus Alert | Alert Fired | Top-3 Suspected Services (`rca-api`) | Root-Cause Hit | XGBoost Pre-Beyla | XGBoost + Beyla eBPF (Confidence) | Slack Delivered |
-|---|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `normal` (baseline) | *(healthy cluster)* | Synthetic webhook | `AIOpsHealthyBaseline` | YES | `payment-service`, `cart-service`, `shipping-service` | — | `normal` (`99.98%`) | **`normal` (`99.99%`)** | YES (`200`) |
 | `payment_failure` | `payment-service` | Scale replicas `1 → 0` | `AIOpsDeploymentUnavailable` | YES | **`payment-service`**, `frontend`, `checkout-service` | **Top-1 (#1)** | `normal` (`99.91%`) | **`fault` (`98.61%`)** | YES (`200`) |
 | `memory_leak` | `recommendation-service` | `+175 MiB` heap buffer | `AIOpsWorkloadMemoryHigh` | YES | **`recommendation-service`**, `frontend`, `shipping-service` | **Top-1 (#1)** | `fault` (`99.85%`) | **`fault` (`99.98%`)** | YES (`200`) |

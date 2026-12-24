@@ -4,12 +4,9 @@
 grafana:
   enabled: true
   adminUser: admin
-<<<<<<< HEAD
-=======
   deploymentStrategy:
     type: Recreate
     rollingUpdate: null
->>>>>>> main
   persistence:
     type: pvc
     enabled: true
@@ -38,12 +35,6 @@ prometheus:
       limits:
         cpu: "1"
         memory: 1Gi
-<<<<<<< HEAD
-  # Các microservices hiện tại (Online Boutique) giao tiếp chủ yếu qua gRPC và chưa expose endpoint /metrics.
-  # Metrics pod/container/node (CPU, RAM, network, restarts, replicas) được thu thập qua kubelet/cAdvisor,
-  # kube-state-metrics và node-exporter. Bổ sung ServiceMonitor tại đây nếu tích hợp OTel Collector hoặc /metrics.
-  additionalServiceMonitors: []
-=======
   # Online Boutique HTTP/gRPC RED metrics được thu thập qua Grafana Beyla ServiceMonitor (beyla-values.yaml).
   # Tại đây khai báo thêm ServiceMonitor cho rca-api (:8000/metrics) để cấp dữ liệu cho dashboard RCA Model Monitoring.
   additionalServiceMonitors:
@@ -62,7 +53,6 @@ prometheus:
           interval: 15s
   podMonitorSelector: {}
 
->>>>>>> main
 
 # Alertmanager
 alertmanager:

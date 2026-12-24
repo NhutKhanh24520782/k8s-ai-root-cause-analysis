@@ -34,23 +34,9 @@
       "id": 1,
       "title": "Microservices Ready Replicas",
       "type": "stat",
-<<<<<<< HEAD
-      "description": "Ready replica count for each Deployment in the microservices namespace.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 8,
-        "x": 0,
-        "y": 0
-      },
-=======
       "description": "Ready replica count for each Deployment in the selected workload namespace.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 5, "w": 18, "x": 0, "y": 1 },
->>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -68,11 +54,7 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "sum by (deployment) (kube_deployment_status_replicas_ready{namespace=\"microservices\"})",
-=======
           "expr": "sum by (deployment) (kube_deployment_status_replicas_ready{namespace=\"$namespace\"})",
->>>>>>> main
           "legendFormat": "{{deployment}}",
           "range": true
         }
@@ -86,28 +68,6 @@
       }
     },
     {
-<<<<<<< HEAD
-      "id": 2,
-      "title": "Container CPU Usage (cores)",
-      "type": "timeseries",
-      "description": "CPU usage rate per pod in the microservices namespace via cAdvisor.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 16,
-        "x": 8,
-        "y": 0
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-=======
       "id": 7,
       "title": "Active Firing Alerts",
       "type": "stat",
@@ -155,7 +115,6 @@
         "defaults": {
           "unit": "short",
           "color": { "mode": "palette-classic" },
->>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -168,11 +127,7 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"microservices\",container!=\"\",container!=\"POD\"}[5m]))",
-=======
           "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\",container!=\"\",container!=\"POD\"}[3m]))",
->>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
@@ -186,25 +141,6 @@
       "id": 3,
       "title": "Container Memory Working Set",
       "type": "timeseries",
-<<<<<<< HEAD
-      "description": "Memory working set bytes per pod in the microservices namespace via cAdvisor.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "color": {
-            "mode": "palette-classic"
-          },
-=======
       "description": "Memory working set bytes per pod via cAdvisor (dev alert AIOpsWorkloadMemoryHigh threshold: 180 MiB).",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
@@ -212,7 +148,6 @@
         "defaults": {
           "unit": "bytes",
           "color": { "mode": "palette-classic" },
->>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -225,11 +160,7 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"microservices\",container!=\"\",container!=\"POD\"})",
-=======
           "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\",container!=\"\",container!=\"POD\"})",
->>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
@@ -243,25 +174,6 @@
       "id": 4,
       "title": "Pod Network Traffic (RX / TX)",
       "type": "timeseries",
-<<<<<<< HEAD
-      "description": "Network receive and transmit throughput per pod in the microservices namespace.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "color": {
-            "mode": "palette-classic"
-          },
-=======
       "description": "Network receive and transmit throughput per pod in the selected namespace.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 14 },
@@ -269,7 +181,6 @@
         "defaults": {
           "unit": "Bps",
           "color": { "mode": "palette-classic" },
->>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -282,21 +193,13 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"microservices\"}[5m]))",
-=======
           "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"$namespace\"}[5m]))",
->>>>>>> main
           "legendFormat": "rx {{pod}}",
           "range": true
         },
         {
           "refId": "B",
-<<<<<<< HEAD
-          "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"microservices\"}[5m]))",
-=======
           "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"$namespace\"}[5m]))",
->>>>>>> main
           "legendFormat": "tx {{pod}}",
           "range": true
         }
@@ -311,21 +214,8 @@
       "title": "Container Restarts (15m)",
       "type": "timeseries",
       "description": "Container restart count increase over 15m via kube-state-metrics.",
-<<<<<<< HEAD
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 13
-      },
-=======
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 14 },
->>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -342,11 +232,7 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"microservices\"}[15m]))",
-=======
           "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[15m]))",
->>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
@@ -360,23 +246,9 @@
       "id": 6,
       "title": "Deployment Available Replicas",
       "type": "table",
-<<<<<<< HEAD
-      "description": "Current available replicas per Deployment in the microservices namespace.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
-      },
-=======
       "description": "Current available replicas per Deployment in the selected namespace.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 14 },
->>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -387,15 +259,9 @@
       "targets": [
         {
           "refId": "A",
-<<<<<<< HEAD
-          "expr": "kube_deployment_status_replicas_available{namespace=\"microservices\"}",
-          "legendFormat": "{{deployment}}",
-          "range": true,
-=======
           "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\"}",
           "legendFormat": "{{deployment}}",
           "range": false,
->>>>>>> main
           "format": "table",
           "instant": true
         }
@@ -623,10 +489,6 @@
   "timezone": "browser",
   "title": "Microservices & Beyla RED Overview",
   "uid": "microservices-overview",
-<<<<<<< HEAD
-  "version": 2,
-=======
   "version": 3,
->>>>>>> main
   "weekStart": ""
 }
