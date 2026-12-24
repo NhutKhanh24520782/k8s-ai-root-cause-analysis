@@ -132,7 +132,7 @@ jobs:
   sonarqube:
     name: Security — SonarQube Cloud
     runs-on: ubuntu-latest
-    if: false # disable temporary
+    if: always()
     permissions:
       contents: read
     steps:
