@@ -19,56 +19,62 @@ Namespaces allow:
 
 | Namespace | Workloads | Purpose |
 |-----------|-----------|---------|
-| `microservices` | API Gateway, Order Service, Payment Service | Hosts the three core application microservices |
-| `monitoring` | Prometheus, Grafana | Hosts the observability stack (deployed via `kube-prometheus-stack` Helm chart) |
-| `ml-stack` | MLflow Tracking Server, RCA FastAPI | Hosts the machine-learning inference and experiment-tracking components |
+| `microservices-dev` | Dev workloads, including RCA API | Development application workloads |
+| `microservices-staging` | Staging workloads, including RCA API | Staging application workloads |
+| `microservices-prod` | Production workloads, including RCA API | Production application workloads |
+| `monitoring` | Prometheus, Grafana, Alertmanager | Hosts the observability stack (deployed via `kube-prometheus-stack` Helm chart) |
 
 ---
 
-## File
+## Namespace Management
 
-| File | Description |
-|------|-------------|
-| `namespaces.yaml` | Single multi-document YAML defining all three `Namespace` objects |
+The Kustomize overlays set workload namespaces to `microservices-dev`,
+`microservices-staging`, and `microservices-prod`. Create each namespace before
+applying its overlay. The monitoring namespace is created by the Helm deployment.
 
 ---
 
 ## Apply
 
 ```bash
-# Apply all three namespaces to the cluster
-kubectl apply -f kubernetes/namespaces/namespaces.yaml
+# Create workload namespaces used by the overlays
+kubectl create namespace microservices-dev --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace microservices-staging --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace microservices-prod --dry-run=client -o yaml | kubectl apply -f -
 
-# Verify namespaces were created
-kubectl get namespaces -l project=ai-rca
+# Verify namespaces exist
+kubectl get namespaces
 
 # Inspect a specific namespace
-kubectl describe namespace microservices
 kubectl describe namespace monitoring
-kubectl describe namespace ml-stack
+kubectl describe namespace microservices-dev
+kubectl describe namespace microservices-staging
+kubectl describe namespace microservices-prod
 ```
 
-Expected output after `kubectl get namespaces -l project=ai-rca`:
+Expected namespaces:
 
 ```
-NAME             STATUS   AGE
-microservices    Active   Xs
-ml-stack         Active   Xs
-monitoring       Active   Xs
+NAME                 STATUS   AGE
+microservices-dev    Active   Xs
+microservices-staging Active   Xs
+microservices-prod   Active   Xs
+monitoring           Active   Xs
 ```
 
 ---
 
 ## Labels & Annotations
 
-Every namespace carries the following metadata:
+Workload namespace is selected by the Kustomize overlay:
 
 | Key | Value | Reason |
 |-----|-------|--------|
-| `project` | `ai-rca` | Selects all resources belonging to this project |
-| `env` | `dev` | Environment tag (change to `staging`/`prod` for later phases) |
-| `managed-by` | `kubectl` | Signals that this resource is managed manually (not by Helm or Flux) |
-| `annotation: description` | Human-readable purpose | Onboarding clarity for new team members |
+| Overlay | Namespace |
+|---------|-----------|
+| `kubernetes/overlays/dev` | `microservices-dev` |
+| `kubernetes/overlays/staging` | `microservices-staging` |
+| `kubernetes/overlays/prod` | `microservices-prod` |
 
 ---
 
@@ -78,9 +84,10 @@ Namespace-scoped `Role` and `RoleBinding` objects will be added in subsequent st
 
 | Namespace | Role | Bound To |
 |-----------|------|----------|
-| `microservices` | `deploy-role` | Jenkins service account |
+| `microservices-dev` | `deploy-role` | Jenkins service account |
 | `monitoring` | `view` (built-in) | Read-only observability access |
-| `ml-stack` | `deploy-role` | Jenkins service account |
+| `microservices-staging` | `deploy-role` | Jenkins service account |
+| `microservices-prod` | `deploy-role` | Jenkins service account |
 
 ---
 

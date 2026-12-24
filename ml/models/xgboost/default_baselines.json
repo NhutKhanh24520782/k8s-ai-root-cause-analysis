@@ -1,0 +1,2018 @@
+{
+  "carts-db__cpu": {
+    "mean": 4.346042303690649,
+    "std": 1.0
+  },
+  "carts-db__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "carts-db__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "carts-db__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "carts-db__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "carts-db__mem_mib": {
+    "mean": 79.67044270833334,
+    "std": 1.0
+  },
+  "carts__cpu": {
+    "mean": 3.052310641630453,
+    "std": 1.0
+  },
+  "carts__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "carts__latency50_ms": {
+    "mean": 13.534744731972353,
+    "std": 0.3467462908087937
+  },
+  "carts__latency_ms": {
+    "mean": 24.235913729629623,
+    "std": 0.7660646953646595
+  },
+  "carts__load_rps": {
+    "mean": 18.627383333333334,
+    "std": 9.16138190516159
+  },
+  "carts__mem_mib": {
+    "mean": 201.67314453125,
+    "std": 1.0
+  },
+  "catalogue-db__cpu": {
+    "mean": 0.34276621913891414,
+    "std": 1.0
+  },
+  "catalogue-db__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "catalogue-db__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "catalogue-db__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "catalogue-db__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "catalogue-db__mem_mib": {
+    "mean": 410.54765625,
+    "std": 1.0
+  },
+  "catalogue__cpu": {
+    "mean": 0.8605763200830242,
+    "std": 1.0
+  },
+  "catalogue__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "catalogue__latency50_ms": {
+    "mean": 3.0433468090938707,
+    "std": 0.25
+  },
+  "catalogue__latency_ms": {
+    "mean": 4.68067943279055,
+    "std": 0.25
+  },
+  "catalogue__load_rps": {
+    "mean": 10.27500833333333,
+    "std": 5.062307755993198
+  },
+  "catalogue__mem_mib": {
+    "mean": 9.88466796875,
+    "std": 1.0
+  },
+  "front-end__cpu": {
+    "mean": 8.467569771943372,
+    "std": 1.0
+  },
+  "front-end__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "front-end__latency50_ms": {
+    "mean": 30.39632517489933,
+    "std": 0.45579861222713985
+  },
+  "front-end__latency_ms": {
+    "mean": 71.52991895021663,
+    "std": 1.5204707011538647
+  },
+  "front-end__load_rps": {
+    "mean": 26.008366666666667,
+    "std": 10.26814795915221
+  },
+  "front-end__mem_mib": {
+    "mean": 102.83942057291667,
+    "std": 1.2591895215871822
+  },
+  "istio-init__cpu": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "istio-init__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "istio-init__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "istio-init__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "istio-init__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "istio-init__mem_mib": {
+    "mean": 3.13935546875,
+    "std": 1.0
+  },
+  "orders-db__cpu": {
+    "mean": 0.36044265999966996,
+    "std": 1.0
+  },
+  "orders-db__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "orders-db__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "orders-db__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "orders-db__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "orders-db__mem_mib": {
+    "mean": 39.695247395833334,
+    "std": 1.0
+  },
+  "orders__cpu": {
+    "mean": 2.87945582073059,
+    "std": 1.0
+  },
+  "orders__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "orders__latency50_ms": {
+    "mean": 22.1578989541854,
+    "std": 0.41440850072938196
+  },
+  "orders__latency_ms": {
+    "mean": 46.82174460394069,
+    "std": 4.144983302163984
+  },
+  "orders__load_rps": {
+    "mean": 6.195941666666666,
+    "std": 3.9298916912467896
+  },
+  "orders__mem_mib": {
+    "mean": 314.1078125,
+    "std": 1.0
+  },
+  "payment__cpu": {
+    "mean": 0.6018545368208396,
+    "std": 1.0
+  },
+  "payment__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "payment__latency50_ms": {
+    "mean": 1.7655805183425366,
+    "std": 0.25
+  },
+  "payment__latency_ms": {
+    "mean": 4.434672058330359,
+    "std": 0.25
+  },
+  "payment__load_rps": {
+    "mean": 6.133133333333333,
+    "std": 3.815242324290235
+  },
+  "payment__mem_mib": {
+    "mean": 9.02197265625,
+    "std": 1.0
+  },
+  "queue-master__cpu": {
+    "mean": 0.8713894529287932,
+    "std": 1.0
+  },
+  "queue-master__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "queue-master__latency50_ms": {
+    "mean": 2.9454066359356394,
+    "std": 0.25
+  },
+  "queue-master__latency_ms": {
+    "mean": 4.592957744625093,
+    "std": 0.25
+  },
+  "queue-master__load_rps": {
+    "mean": 1.9986666666666664,
+    "std": 1.0
+  },
+  "queue-master__mem_mib": {
+    "mean": 267.67083333333335,
+    "std": 1.0
+  },
+  "rabbitmq-exporter__cpu": {
+    "mean": 6.577697272274158e-05,
+    "std": 1.0
+  },
+  "rabbitmq-exporter__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "rabbitmq-exporter__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "rabbitmq-exporter__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "rabbitmq-exporter__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "rabbitmq-exporter__mem_mib": {
+    "mean": 4.44140625,
+    "std": 1.0
+  },
+  "rabbitmq__cpu": {
+    "mean": 0.8411305354263819,
+    "std": 1.0
+  },
+  "rabbitmq__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "rabbitmq__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "rabbitmq__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "rabbitmq__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "rabbitmq__mem_mib": {
+    "mean": 89.06276041666666,
+    "std": 1.0
+  },
+  "session-db__cpu": {
+    "mean": 0.2931069368426486,
+    "std": 1.0
+  },
+  "session-db__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "session-db__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "session-db__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "session-db__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "session-db__mem_mib": {
+    "mean": 2.7970377604166665,
+    "std": 1.0
+  },
+  "shipping__cpu": {
+    "mean": 1.3694860604651606,
+    "std": 1.0
+  },
+  "shipping__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "shipping__latency50_ms": {
+    "mean": 3.071761813606051,
+    "std": 0.25
+  },
+  "shipping__latency_ms": {
+    "mean": 4.7449900410279895,
+    "std": 0.25
+  },
+  "shipping__load_rps": {
+    "mean": 6.174083333333333,
+    "std": 3.836619084956905
+  },
+  "shipping__mem_mib": {
+    "mean": 287.40582682291665,
+    "std": 1.0
+  },
+  "ts-admin-basic-info-service__cpu": {
+    "mean": 0.9862262888023883,
+    "std": 1.0
+  },
+  "ts-admin-basic-info-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-admin-basic-info-service__latency50_ms": {
+    "mean": 16.054722875814512,
+    "std": 0.32796470688968116
+  },
+  "ts-admin-basic-info-service__latency_ms": {
+    "mean": 23.41309959489278,
+    "std": 0.2703355837008741
+  },
+  "ts-admin-basic-info-service__load_rps": {
+    "mean": 6.1637,
+    "std": 3.9220211204651867
+  },
+  "ts-admin-basic-info-service__mem_mib": {
+    "mean": 240.44375,
+    "std": 1.0
+  },
+  "ts-admin-order-service__cpu": {
+    "mean": 0.09881572278482388,
+    "std": 1.0
+  },
+  "ts-admin-order-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-admin-order-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-order-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-order-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-admin-order-service__mem_mib": {
+    "mean": 232.38287760416668,
+    "std": 1.0
+  },
+  "ts-admin-route-service__cpu": {
+    "mean": 0.09657030486942185,
+    "std": 1.0
+  },
+  "ts-admin-route-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-admin-route-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-route-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-route-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-admin-route-service__mem_mib": {
+    "mean": 224.234375,
+    "std": 1.0
+  },
+  "ts-admin-travel-service__cpu": {
+    "mean": 0.8191261956451503,
+    "std": 1.0
+  },
+  "ts-admin-travel-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-admin-travel-service__latency50_ms": {
+    "mean": 181.10641161973675,
+    "std": 3.8793381915752723
+  },
+  "ts-admin-travel-service__latency_ms": {
+    "mean": 268.47689148172736,
+    "std": 7.668495032855337
+  },
+  "ts-admin-travel-service__load_rps": {
+    "mean": 3.0838833333333335,
+    "std": 1.9819267678862125
+  },
+  "ts-admin-travel-service__mem_mib": {
+    "mean": 169.08330078125,
+    "std": 1.0
+  },
+  "ts-admin-user-service__cpu": {
+    "mean": 0.09745188542137134,
+    "std": 1.0
+  },
+  "ts-admin-user-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-admin-user-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-user-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-admin-user-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-admin-user-service__mem_mib": {
+    "mean": 233.56897786458333,
+    "std": 1.0
+  },
+  "ts-assurance-mongo__cpu": {
+    "mean": 0.44743796909785966,
+    "std": 1.0
+  },
+  "ts-assurance-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-assurance-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-assurance-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-assurance-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-assurance-mongo__mem_mib": {
+    "mean": 64.52955729166666,
+    "std": 1.0
+  },
+  "ts-assurance-service__cpu": {
+    "mean": 0.3170458359014469,
+    "std": 1.0
+  },
+  "ts-assurance-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-assurance-service__latency50_ms": {
+    "mean": 6.537476281895599,
+    "std": 0.7124059707781234
+  },
+  "ts-assurance-service__latency_ms": {
+    "mean": 16.31394763930545,
+    "std": 2.7334815398132597
+  },
+  "ts-assurance-service__load_rps": {
+    "mean": 0.3333333333333333,
+    "std": 1.0
+  },
+  "ts-assurance-service__mem_mib": {
+    "mean": 267.303125,
+    "std": 1.0
+  },
+  "ts-auth-mongo__cpu": {
+    "mean": 0.7338335865202,
+    "std": 1.0
+  },
+  "ts-auth-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-auth-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-auth-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-auth-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-auth-mongo__mem_mib": {
+    "mean": 65.1548828125,
+    "std": 1.0
+  },
+  "ts-auth-service__cpu": {
+    "mean": 28.895356871173963,
+    "std": 1.9293574625128824
+  },
+  "ts-auth-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-auth-service__latency50_ms": {
+    "mean": 215.186862268033,
+    "std": 10.895896919901666
+  },
+  "ts-auth-service__latency_ms": {
+    "mean": 569.574008163225,
+    "std": 81.05169691095449
+  },
+  "ts-auth-service__load_rps": {
+    "mean": 6.367483333333334,
+    "std": 2.6790307652286613
+  },
+  "ts-auth-service__mem_mib": {
+    "mean": 174.6525390625,
+    "std": 1.0
+  },
+  "ts-avatar-service__cpu": {
+    "mean": 0.02407565854156777,
+    "std": 1.0
+  },
+  "ts-avatar-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-avatar-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-avatar-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-avatar-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-avatar-service__mem_mib": {
+    "mean": 127.1875,
+    "std": 1.0
+  },
+  "ts-basic-service__cpu": {
+    "mean": 5.51444199713016,
+    "std": 1.0
+  },
+  "ts-basic-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-basic-service__latency50_ms": {
+    "mean": 13.461129536376621,
+    "std": 0.3134751889816848
+  },
+  "ts-basic-service__latency_ms": {
+    "mean": 33.46704093185024,
+    "std": 0.8567500696178048
+  },
+  "ts-basic-service__load_rps": {
+    "mean": 29.364975000000005,
+    "std": 5.143168768531441
+  },
+  "ts-basic-service__mem_mib": {
+    "mean": 262.476953125,
+    "std": 1.0
+  },
+  "ts-cancel-service__cpu": {
+    "mean": 0.0952035315598281,
+    "std": 1.0
+  },
+  "ts-cancel-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-cancel-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-cancel-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-cancel-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-cancel-service__mem_mib": {
+    "mean": 231.66796875,
+    "std": 1.0
+  },
+  "ts-config-mongo__cpu": {
+    "mean": 0.6148310641519521,
+    "std": 1.0
+  },
+  "ts-config-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-config-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-config-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-config-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-config-mongo__mem_mib": {
+    "mean": 64.66298828125,
+    "std": 1.0
+  },
+  "ts-config-service__cpu": {
+    "mean": 1.249730955345784,
+    "std": 1.0
+  },
+  "ts-config-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-config-service__latency50_ms": {
+    "mean": 5.013856614467413,
+    "std": 0.25
+  },
+  "ts-config-service__latency_ms": {
+    "mean": 9.649348110981657,
+    "std": 0.5409264852741099
+  },
+  "ts-config-service__load_rps": {
+    "mean": 8.336641666666667,
+    "std": 2.203804881950381
+  },
+  "ts-config-service__mem_mib": {
+    "mean": 275.0971354166667,
+    "std": 1.0
+  },
+  "ts-consign-mongo__cpu": {
+    "mean": 0.4653449346228758,
+    "std": 1.0
+  },
+  "ts-consign-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-consign-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-consign-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-consign-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-consign-mongo__mem_mib": {
+    "mean": 65.40107421875,
+    "std": 1.0
+  },
+  "ts-consign-price-mongo__cpu": {
+    "mean": 0.4438884214702463,
+    "std": 1.0
+  },
+  "ts-consign-price-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-consign-price-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-consign-price-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-consign-price-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-consign-price-mongo__mem_mib": {
+    "mean": 64.10719401041666,
+    "std": 1.0
+  },
+  "ts-consign-price-service__cpu": {
+    "mean": 0.3134541473624432,
+    "std": 1.0
+  },
+  "ts-consign-price-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-consign-price-service__latency50_ms": {
+    "mean": 9.759653935995212,
+    "std": 0.8482180409886902
+  },
+  "ts-consign-price-service__latency_ms": {
+    "mean": 21.07053571428571,
+    "std": 2.287886281511352
+  },
+  "ts-consign-price-service__load_rps": {
+    "mean": 0.26430000000000003,
+    "std": 1.0
+  },
+  "ts-consign-price-service__mem_mib": {
+    "mean": 268.6855794270833,
+    "std": 1.0
+  },
+  "ts-consign-service__cpu": {
+    "mean": 0.38585906191203995,
+    "std": 1.0
+  },
+  "ts-consign-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-consign-service__latency50_ms": {
+    "mean": 28.833839457217945,
+    "std": 2.5617743988025525
+  },
+  "ts-consign-service__latency_ms": {
+    "mean": 46.097487387042065,
+    "std": 5.833928541062379
+  },
+  "ts-consign-service__load_rps": {
+    "mean": 0.26390833333333336,
+    "std": 1.0
+  },
+  "ts-consign-service__mem_mib": {
+    "mean": 269.73268229166666,
+    "std": 1.0
+  },
+  "ts-contacts-mongo__cpu": {
+    "mean": 0.4478907528062308,
+    "std": 1.0
+  },
+  "ts-contacts-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-contacts-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-contacts-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-contacts-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-contacts-mongo__mem_mib": {
+    "mean": 64.08616536458334,
+    "std": 1.0
+  },
+  "ts-contacts-service__cpu": {
+    "mean": 0.27028606325135035,
+    "std": 1.0
+  },
+  "ts-contacts-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-contacts-service__latency50_ms": {
+    "mean": 7.5473475867974855,
+    "std": 0.25
+  },
+  "ts-contacts-service__latency_ms": {
+    "mean": 11.08093579164974,
+    "std": 0.7249525239738805
+  },
+  "ts-contacts-service__load_rps": {
+    "mean": 0.3658833333333334,
+    "std": 1.0
+  },
+  "ts-contacts-service__mem_mib": {
+    "mean": 258.0697265625,
+    "std": 1.0
+  },
+  "ts-execute-service__cpu": {
+    "mean": 0.0953487942432443,
+    "std": 1.0
+  },
+  "ts-execute-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-execute-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-execute-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-execute-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-execute-service__mem_mib": {
+    "mean": 229.85872395833334,
+    "std": 1.0
+  },
+  "ts-food-map-mongo__cpu": {
+    "mean": 0.47995066304432676,
+    "std": 1.0
+  },
+  "ts-food-map-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-food-map-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-map-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-map-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-food-map-mongo__mem_mib": {
+    "mean": 64.22317708333334,
+    "std": 1.0
+  },
+  "ts-food-map-service__cpu": {
+    "mean": 0.6118669695951066,
+    "std": 1.0
+  },
+  "ts-food-map-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-food-map-service__latency50_ms": {
+    "mean": 7.568762710443934,
+    "std": 0.25
+  },
+  "ts-food-map-service__latency_ms": {
+    "mean": 13.185742253391874,
+    "std": 0.5770543285878729
+  },
+  "ts-food-map-service__load_rps": {
+    "mean": 1.5545666666666667,
+    "std": 2.0689918759406316
+  },
+  "ts-food-map-service__mem_mib": {
+    "mean": 278.4161783854167,
+    "std": 1.0
+  },
+  "ts-food-mongo__cpu": {
+    "mean": 0.4446170713756835,
+    "std": 1.0
+  },
+  "ts-food-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-food-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-food-mongo__mem_mib": {
+    "mean": 64.88479817708334,
+    "std": 1.0
+  },
+  "ts-food-mysql__cpu": {
+    "mean": 0.057353216683249164,
+    "std": 1.0
+  },
+  "ts-food-mysql__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-food-mysql__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-mysql__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-food-mysql__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-food-mysql__mem_mib": {
+    "mean": 572.068359375,
+    "std": 1.0
+  },
+  "ts-food-service__cpu": {
+    "mean": 0.7392724093023695,
+    "std": 1.0
+  },
+  "ts-food-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-food-service__latency50_ms": {
+    "mean": 68.09652590210523,
+    "std": 1.8169638783253308
+  },
+  "ts-food-service__latency_ms": {
+    "mean": 94.52533272979043,
+    "std": 8.520587142594387
+  },
+  "ts-food-service__load_rps": {
+    "mean": 0.8388333333333334,
+    "std": 1.0454817413983
+  },
+  "ts-food-service__mem_mib": {
+    "mean": 269.97265625,
+    "std": 1.0
+  },
+  "ts-inside-payment-mongo__cpu": {
+    "mean": 0.44704233295412943,
+    "std": 1.0
+  },
+  "ts-inside-payment-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-inside-payment-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-inside-payment-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-inside-payment-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-inside-payment-mongo__mem_mib": {
+    "mean": 64.65426432291666,
+    "std": 1.0
+  },
+  "ts-inside-payment-service__cpu": {
+    "mean": 0.4194572375206371,
+    "std": 1.0
+  },
+  "ts-inside-payment-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-inside-payment-service__latency50_ms": {
+    "mean": 29.457586356875776,
+    "std": 8.077387077592205
+  },
+  "ts-inside-payment-service__latency_ms": {
+    "mean": 76.33872930811916,
+    "std": 12.949295640832766
+  },
+  "ts-inside-payment-service__load_rps": {
+    "mean": 0.25,
+    "std": 1.0
+  },
+  "ts-inside-payment-service__mem_mib": {
+    "mean": 279.6806966145833,
+    "std": 1.0
+  },
+  "ts-news-service__cpu": {
+    "mean": 0.0026616742801630244,
+    "std": 1.0
+  },
+  "ts-news-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-news-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-news-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-news-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-news-service__mem_mib": {
+    "mean": 1.9796223958333334,
+    "std": 1.0
+  },
+  "ts-notification-mongo__cpu": {
+    "mean": 0.44864477726726487,
+    "std": 1.0
+  },
+  "ts-notification-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-notification-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-notification-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-notification-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-notification-mongo__mem_mib": {
+    "mean": 62.39493815104167,
+    "std": 1.0
+  },
+  "ts-notification-service__cpu": {
+    "mean": 0.10634423455727458,
+    "std": 1.0
+  },
+  "ts-notification-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-notification-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-notification-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-notification-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-notification-service__mem_mib": {
+    "mean": 234.86282552083333,
+    "std": 1.0
+  },
+  "ts-order-mongo__cpu": {
+    "mean": 0.6447084117749287,
+    "std": 1.0
+  },
+  "ts-order-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-order-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-order-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-order-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-order-mongo__mem_mib": {
+    "mean": 64.96233723958333,
+    "std": 1.0
+  },
+  "ts-order-other-mongo__cpu": {
+    "mean": 0.626562711744063,
+    "std": 1.0
+  },
+  "ts-order-other-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-order-other-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-order-other-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-order-other-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-order-other-mongo__mem_mib": {
+    "mean": 65.33401692708334,
+    "std": 1.0
+  },
+  "ts-order-other-service__cpu": {
+    "mean": 2.0172285203966984,
+    "std": 1.0
+  },
+  "ts-order-other-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-order-other-service__latency50_ms": {
+    "mean": 13.753566571283354,
+    "std": 1.2094819266392174
+  },
+  "ts-order-other-service__latency_ms": {
+    "mean": 31.450589967020292,
+    "std": 2.751295058505609
+  },
+  "ts-order-other-service__load_rps": {
+    "mean": 7.68335,
+    "std": 1.0218556662798977
+  },
+  "ts-order-other-service__mem_mib": {
+    "mean": 280.88671875,
+    "std": 1.0
+  },
+  "ts-order-service__cpu": {
+    "mean": 2.0543493746966606,
+    "std": 1.0
+  },
+  "ts-order-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-order-service__latency50_ms": {
+    "mean": 10.832892681876338,
+    "std": 1.2644879935591946
+  },
+  "ts-order-service__latency_ms": {
+    "mean": 39.434216102452545,
+    "std": 3.5677918218404168
+  },
+  "ts-order-service__load_rps": {
+    "mean": 5.739941666666667,
+    "std": 1.5870172371595925
+  },
+  "ts-order-service__mem_mib": {
+    "mean": 228.94733072916668,
+    "std": 1.0
+  },
+  "ts-payment-mongo__cpu": {
+    "mean": 0.448256468494965,
+    "std": 1.0
+  },
+  "ts-payment-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-payment-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-payment-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-payment-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-payment-mongo__mem_mib": {
+    "mean": 64.93151041666667,
+    "std": 1.0
+  },
+  "ts-payment-service__cpu": {
+    "mean": 0.18627006477037786,
+    "std": 1.0
+  },
+  "ts-payment-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-payment-service__latency50_ms": {
+    "mean": 15.820836459355268,
+    "std": 0.42199030527918574
+  },
+  "ts-payment-service__latency_ms": {
+    "mean": 23.2734375,
+    "std": 0.25
+  },
+  "ts-payment-service__load_rps": {
+    "mean": 0.08340833333333333,
+    "std": 1.0
+  },
+  "ts-payment-service__mem_mib": {
+    "mean": 260.63854166666664,
+    "std": 1.0
+  },
+  "ts-preserve-mongo__cpu": {
+    "mean": 0.45083455873333317,
+    "std": 1.0
+  },
+  "ts-preserve-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-preserve-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-preserve-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-preserve-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-preserve-mongo__mem_mib": {
+    "mean": 62.20203450520833,
+    "std": 1.0
+  },
+  "ts-preserve-other-mongo__cpu": {
+    "mean": 0.44963447840913423,
+    "std": 1.0
+  },
+  "ts-preserve-other-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-preserve-other-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-preserve-other-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-preserve-other-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-preserve-other-mongo__mem_mib": {
+    "mean": 62.400569661458334,
+    "std": 1.0
+  },
+  "ts-preserve-other-service__cpu": {
+    "mean": 0.21578383796379924,
+    "std": 1.0
+  },
+  "ts-preserve-other-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-preserve-other-service__latency50_ms": {
+    "mean": 502.96304833820903,
+    "std": 0.25
+  },
+  "ts-preserve-other-service__latency_ms": {
+    "mean": 757.1875,
+    "std": 0.25
+  },
+  "ts-preserve-other-service__load_rps": {
+    "mean": 0.047841666666666664,
+    "std": 1.0
+  },
+  "ts-preserve-other-service__mem_mib": {
+    "mean": 233.03515625,
+    "std": 1.0
+  },
+  "ts-preserve-service__cpu": {
+    "mean": 0.2803288829975387,
+    "std": 1.0
+  },
+  "ts-preserve-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-preserve-service__latency50_ms": {
+    "mean": 730.0694444444446,
+    "std": 27.931087347829802
+  },
+  "ts-preserve-service__latency_ms": {
+    "mean": 947.0438727938729,
+    "std": 19.929035946714308
+  },
+  "ts-preserve-service__load_rps": {
+    "mean": 0.113275,
+    "std": 1.0
+  },
+  "ts-preserve-service__mem_mib": {
+    "mean": 235.91490885416667,
+    "std": 1.0
+  },
+  "ts-price-mongo__cpu": {
+    "mean": 0.5488407370735086,
+    "std": 1.0
+  },
+  "ts-price-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-price-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-price-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-price-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-price-mongo__mem_mib": {
+    "mean": 65.19674479166666,
+    "std": 1.0
+  },
+  "ts-price-service__cpu": {
+    "mean": 1.0781039323476778,
+    "std": 1.0
+  },
+  "ts-price-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-price-service__latency50_ms": {
+    "mean": 6.30413994404343,
+    "std": 0.25
+  },
+  "ts-price-service__latency_ms": {
+    "mean": 9.743286205170117,
+    "std": 0.4093570192177386
+  },
+  "ts-price-service__load_rps": {
+    "mean": 4.739324999999999,
+    "std": 2.092940348180441
+  },
+  "ts-price-service__mem_mib": {
+    "mean": 269.0483723958333,
+    "std": 1.0
+  },
+  "ts-rebook-service__cpu": {
+    "mean": 0.09636999615992776,
+    "std": 1.0
+  },
+  "ts-rebook-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-rebook-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-rebook-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-rebook-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-rebook-service__mem_mib": {
+    "mean": 229.22171223958333,
+    "std": 1.0
+  },
+  "ts-route-mongo__cpu": {
+    "mean": 1.4130192285615746,
+    "std": 1.0
+  },
+  "ts-route-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-route-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-route-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-route-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-route-mongo__mem_mib": {
+    "mean": 64.77203776041667,
+    "std": 1.0
+  },
+  "ts-route-plan-service__cpu": {
+    "mean": 0.09595207230646843,
+    "std": 1.0
+  },
+  "ts-route-plan-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-route-plan-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-route-plan-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-route-plan-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-route-plan-service__mem_mib": {
+    "mean": 229.72724609375,
+    "std": 1.0
+  },
+  "ts-route-service__cpu": {
+    "mean": 5.270540558025465,
+    "std": 1.0
+  },
+  "ts-route-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-route-service__latency50_ms": {
+    "mean": 5.5847182944707,
+    "std": 0.25
+  },
+  "ts-route-service__latency_ms": {
+    "mean": 10.807660862681912,
+    "std": 0.4754077416429608
+  },
+  "ts-route-service__load_rps": {
+    "mean": 43.200725000000006,
+    "std": 20.07652028282458
+  },
+  "ts-route-service__mem_mib": {
+    "mean": 189.67044270833333,
+    "std": 1.0
+  },
+  "ts-seat-service__cpu": {
+    "mean": 2.5320311172435526,
+    "std": 1.0
+  },
+  "ts-seat-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-seat-service__latency50_ms": {
+    "mean": 41.998249332789676,
+    "std": 0.7511527394991565
+  },
+  "ts-seat-service__latency_ms": {
+    "mean": 84.0694516684148,
+    "std": 0.9439382173979921
+  },
+  "ts-seat-service__load_rps": {
+    "mean": 7.8772,
+    "std": 1.0956492024961983
+  },
+  "ts-seat-service__mem_mib": {
+    "mean": 235.84375,
+    "std": 1.0
+  },
+  "ts-security-mongo__cpu": {
+    "mean": 0.4462486526018542,
+    "std": 1.0
+  },
+  "ts-security-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-security-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-security-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-security-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-security-mongo__mem_mib": {
+    "mean": 64.80986328125,
+    "std": 1.0
+  },
+  "ts-security-service__cpu": {
+    "mean": 0.2853363745604094,
+    "std": 1.0
+  },
+  "ts-security-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-security-service__latency50_ms": {
+    "mean": 39.18378671492318,
+    "std": 1.6128848252910417
+  },
+  "ts-security-service__latency_ms": {
+    "mean": 62.8125,
+    "std": 6.156174784627468
+  },
+  "ts-security-service__load_rps": {
+    "mean": 0.17725833333333335,
+    "std": 1.0
+  },
+  "ts-security-service__mem_mib": {
+    "mean": 255.6171875,
+    "std": 1.0
+  },
+  "ts-station-mongo__cpu": {
+    "mean": 2.1073274711536025,
+    "std": 1.0
+  },
+  "ts-station-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-station-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-station-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-station-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-station-mongo__mem_mib": {
+    "mean": 64.65042317708334,
+    "std": 1.0
+  },
+  "ts-station-service__cpu": {
+    "mean": 7.002939684953304,
+    "std": 1.0
+  },
+  "ts-station-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-station-service__latency50_ms": {
+    "mean": 5.674268124141458,
+    "std": 0.25
+  },
+  "ts-station-service__latency_ms": {
+    "mean": 11.089707349438326,
+    "std": 0.5201397661685245
+  },
+  "ts-station-service__load_rps": {
+    "mean": 43.69000833333333,
+    "std": 5.852651572572091
+  },
+  "ts-station-service__mem_mib": {
+    "mean": 207.95960286458333,
+    "std": 1.0
+  },
+  "ts-ticket-office-mongo__cpu": {
+    "mean": 0.43044500847284073,
+    "std": 1.0
+  },
+  "ts-ticket-office-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-ticket-office-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-ticket-office-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-ticket-office-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-ticket-office-mongo__mem_mib": {
+    "mean": 64.64554036458334,
+    "std": 1.0
+  },
+  "ts-ticket-office-service__cpu": {
+    "mean": 0.006879809113600113,
+    "std": 1.0
+  },
+  "ts-ticket-office-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-ticket-office-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-ticket-office-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-ticket-office-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-ticket-office-service__mem_mib": {
+    "mean": 27.183365885416666,
+    "std": 1.0
+  },
+  "ts-ticketinfo-service__cpu": {
+    "mean": 4.079358892623945,
+    "std": 1.0
+  },
+  "ts-ticketinfo-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-ticketinfo-service__latency50_ms": {
+    "mean": 18.820841085180533,
+    "std": 0.25
+  },
+  "ts-ticketinfo-service__latency_ms": {
+    "mean": 43.3539645415709,
+    "std": 1.8514223585395027
+  },
+  "ts-ticketinfo-service__load_rps": {
+    "mean": 29.39378333333333,
+    "std": 5.065705026587009
+  },
+  "ts-ticketinfo-service__mem_mib": {
+    "mean": 259.13665364583335,
+    "std": 1.0
+  },
+  "ts-train-mongo__cpu": {
+    "mean": 1.5973211717091056,
+    "std": 1.0
+  },
+  "ts-train-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-train-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-train-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-train-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-train-mongo__mem_mib": {
+    "mean": 64.83694661458334,
+    "std": 1.0
+  },
+  "ts-train-service__cpu": {
+    "mean": 4.016912793550227,
+    "std": 1.0
+  },
+  "ts-train-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-train-service__latency50_ms": {
+    "mean": 7.043507851231801,
+    "std": 0.25
+  },
+  "ts-train-service__latency_ms": {
+    "mean": 14.870271862943879,
+    "std": 0.2774422614971365
+  },
+  "ts-train-service__load_rps": {
+    "mean": 32.4894,
+    "std": 19.930840937433217
+  },
+  "ts-train-service__mem_mib": {
+    "mean": 184.30364583333332,
+    "std": 1.0
+  },
+  "ts-travel-mongo__cpu": {
+    "mean": 0.6147161458322742,
+    "std": 1.0
+  },
+  "ts-travel-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-travel-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-travel-mongo__mem_mib": {
+    "mean": 64.32268880208333,
+    "std": 1.0
+  },
+  "ts-travel-plan-service__cpu": {
+    "mean": 0.09578985880279124,
+    "std": 1.0
+  },
+  "ts-travel-plan-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-travel-plan-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel-plan-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel-plan-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-travel-plan-service__mem_mib": {
+    "mean": 229.76953125,
+    "std": 1.0
+  },
+  "ts-travel-service__cpu": {
+    "mean": 4.0782373621638754,
+    "std": 1.0
+  },
+  "ts-travel-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-travel-service__latency50_ms": {
+    "mean": 22.157122686680697,
+    "std": 0.8071314707332249
+  },
+  "ts-travel-service__latency_ms": {
+    "mean": 211.30151162892588,
+    "std": 13.037363104631883
+  },
+  "ts-travel-service__load_rps": {
+    "mean": 8.549433333333333,
+    "std": 2.816697914767495
+  },
+  "ts-travel-service__mem_mib": {
+    "mean": 201.95084635416666,
+    "std": 1.0
+  },
+  "ts-travel2-mongo__cpu": {
+    "mean": 0.6705556264338164,
+    "std": 1.0
+  },
+  "ts-travel2-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-travel2-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel2-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-travel2-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-travel2-mongo__mem_mib": {
+    "mean": 64.55992838541667,
+    "std": 1.0
+  },
+  "ts-travel2-service__cpu": {
+    "mean": 4.692227927155617,
+    "std": 1.0
+  },
+  "ts-travel2-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-travel2-service__latency50_ms": {
+    "mean": 41.90947096557514,
+    "std": 0.7330059812086117
+  },
+  "ts-travel2-service__latency_ms": {
+    "mean": 352.93452980868034,
+    "std": 4.579315764119072
+  },
+  "ts-travel2-service__load_rps": {
+    "mean": 12.065616666666667,
+    "std": 2.836944047102249
+  },
+  "ts-travel2-service__mem_mib": {
+    "mean": 287.52418619791666,
+    "std": 1.0
+  },
+  "ts-ui-dashboard__cpu": {
+    "mean": 0.4168650817328513,
+    "std": 1.0
+  },
+  "ts-ui-dashboard__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-ui-dashboard__latency50_ms": {
+    "mean": 124.59732193119196,
+    "std": 5.51649074929181
+  },
+  "ts-ui-dashboard__latency_ms": {
+    "mean": 502.91340630455073,
+    "std": 40.19673647046922
+  },
+  "ts-ui-dashboard__load_rps": {
+    "mean": 11.375175,
+    "std": 4.871784064727555
+  },
+  "ts-ui-dashboard__mem_mib": {
+    "mean": 3.4576171875,
+    "std": 1.0
+  },
+  "ts-user-mongo__cpu": {
+    "mean": 0.441757643163436,
+    "std": 1.0
+  },
+  "ts-user-mongo__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-user-mongo__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-user-mongo__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-user-mongo__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-user-mongo__mem_mib": {
+    "mean": 64.2583984375,
+    "std": 1.0
+  },
+  "ts-user-service__cpu": {
+    "mean": 0.2058359285527807,
+    "std": 1.0
+  },
+  "ts-user-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-user-service__latency50_ms": {
+    "mean": 8.104252101331578,
+    "std": 0.4026194799808982
+  },
+  "ts-user-service__latency_ms": {
+    "mean": 15.977083333333333,
+    "std": 0.9301368582457511
+  },
+  "ts-user-service__load_rps": {
+    "mean": 0.18165,
+    "std": 1.0
+  },
+  "ts-user-service__mem_mib": {
+    "mean": 235.73942057291666,
+    "std": 1.0
+  },
+  "ts-verification-code-service__cpu": {
+    "mean": 0.1004940241820779,
+    "std": 1.0
+  },
+  "ts-verification-code-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-verification-code-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-verification-code-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-verification-code-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-verification-code-service__mem_mib": {
+    "mean": 224.75872395833332,
+    "std": 1.0
+  },
+  "ts-voucher-mysql__cpu": {
+    "mean": 0.057028479491086796,
+    "std": 1.0
+  },
+  "ts-voucher-mysql__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-voucher-mysql__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-voucher-mysql__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-voucher-mysql__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-voucher-mysql__mem_mib": {
+    "mean": 572.5625,
+    "std": 1.0
+  },
+  "ts-voucher-service__cpu": {
+    "mean": 0.008380379413542673,
+    "std": 1.0
+  },
+  "ts-voucher-service__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "ts-voucher-service__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-voucher-service__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "ts-voucher-service__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "ts-voucher-service__mem_mib": {
+    "mean": 16.5390625,
+    "std": 1.0
+  },
+  "user-db__cpu": {
+    "mean": 1.0517247881828835,
+    "std": 1.0
+  },
+  "user-db__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "user-db__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "user-db__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "user-db__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "user-db__mem_mib": {
+    "mean": 46.86611328125,
+    "std": 1.0
+  },
+  "user__cpu": {
+    "mean": 2.3977830998833176,
+    "std": 1.0
+  },
+  "user__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "user__latency50_ms": {
+    "mean": 3.375982166212221,
+    "std": 0.25
+  },
+  "user__latency_ms": {
+    "mean": 6.999999999999999,
+    "std": 0.25
+  },
+  "user__load_rps": {
+    "mean": 39.62504166666666,
+    "std": 23.19077291141649
+  },
+  "user__mem_mib": {
+    "mean": 13.19501953125,
+    "std": 1.0
+  }
+}

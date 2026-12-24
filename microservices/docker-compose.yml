@@ -95,3 +95,14 @@ services:
       platforms:
         - linux/amd64
         - linux/arm64
+<<<<<<< HEAD
+=======
+
+  rca-api:
+    image: ${IMAGE_PREFIX}/rca-api:${IMAGE_TAG}
+    build:
+      context: ..
+      dockerfile: rca-api/Dockerfile
+      platforms:
+        - linux/amd64
+>>>>>>> main

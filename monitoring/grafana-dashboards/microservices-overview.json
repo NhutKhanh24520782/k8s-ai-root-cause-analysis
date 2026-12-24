@@ -23,9 +23,18 @@
   "liveNow": false,
   "panels": [
     {
+      "id": 100,
+      "title": "1. Workload Resource & Pod Health (cAdvisor & kube-state-metrics)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
       "id": 1,
       "title": "Microservices Ready Replicas",
       "type": "stat",
+<<<<<<< HEAD
       "description": "Ready replica count for each Deployment in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
@@ -37,29 +46,20 @@
         "x": 0,
         "y": 0
       },
+=======
+      "description": "Ready replica count for each Deployment in the selected workload namespace.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 18, "x": 0, "y": 1 },
+>>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
+          "color": { "mode": "thresholds" },
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
             ]
           }
         },
@@ -68,19 +68,17 @@
       "targets": [
         {
           "refId": "A",
+<<<<<<< HEAD
           "expr": "sum by (deployment) (kube_deployment_status_replicas_ready{namespace=\"microservices\"})",
+=======
+          "expr": "sum by (deployment) (kube_deployment_status_replicas_ready{namespace=\"$namespace\"})",
+>>>>>>> main
           "legendFormat": "{{deployment}}",
           "range": true
         }
       ],
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "orientation": "auto",
         "colorMode": "value",
         "graphMode": "area",
@@ -88,6 +86,7 @@
       }
     },
     {
+<<<<<<< HEAD
       "id": 2,
       "title": "Container CPU Usage (cores)",
       "type": "timeseries",
@@ -108,6 +107,55 @@
           "color": {
             "mode": "palette-classic"
           },
+=======
+      "id": 7,
+      "title": "Active Firing Alerts",
+      "type": "stat",
+      "description": "Number of Prometheus alerts currently firing for the selected workload namespace.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 1 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{namespace=\"$namespace\",alertstate=\"firing\"}) or vector(0)",
+          "legendFormat": "Firing",
+          "range": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Container CPU Usage (cores)",
+      "type": "timeseries",
+      "description": "CPU usage rate per pod via cAdvisor (dev alert AIOpsWorkloadCpuHigh threshold: 0.15 cores over 3m).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" },
+>>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -120,26 +168,25 @@
       "targets": [
         {
           "refId": "A",
+<<<<<<< HEAD
           "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"microservices\",container!=\"\",container!=\"POD\"}[5m]))",
+=======
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\",container!=\"\",container!=\"POD\"}[3m]))",
+>>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 3,
       "title": "Container Memory Working Set",
       "type": "timeseries",
+<<<<<<< HEAD
       "description": "Memory working set bytes per pod in the microservices namespace via cAdvisor.",
       "datasource": {
         "type": "prometheus",
@@ -157,6 +204,15 @@
           "color": {
             "mode": "palette-classic"
           },
+=======
+      "description": "Memory working set bytes per pod via cAdvisor (dev alert AIOpsWorkloadMemoryHigh threshold: 180 MiB).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": { "mode": "palette-classic" },
+>>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -169,26 +225,25 @@
       "targets": [
         {
           "refId": "A",
+<<<<<<< HEAD
           "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"microservices\",container!=\"\",container!=\"POD\"})",
+=======
+          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\",container!=\"\",container!=\"POD\"})",
+>>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 4,
       "title": "Pod Network Traffic (RX / TX)",
       "type": "timeseries",
+<<<<<<< HEAD
       "description": "Network receive and transmit throughput per pod in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
@@ -206,6 +261,15 @@
           "color": {
             "mode": "palette-classic"
           },
+=======
+      "description": "Network receive and transmit throughput per pod in the selected namespace.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 14 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "color": { "mode": "palette-classic" },
+>>>>>>> main
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -218,26 +282,28 @@
       "targets": [
         {
           "refId": "A",
+<<<<<<< HEAD
           "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"microservices\"}[5m]))",
+=======
+          "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"$namespace\"}[5m]))",
+>>>>>>> main
           "legendFormat": "rx {{pod}}",
           "range": true
         },
         {
           "refId": "B",
+<<<<<<< HEAD
           "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"microservices\"}[5m]))",
+=======
+          "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"$namespace\"}[5m]))",
+>>>>>>> main
           "legendFormat": "tx {{pod}}",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
@@ -245,6 +311,7 @@
       "title": "Container Restarts (15m)",
       "type": "timeseries",
       "description": "Container restart count increase over 15m via kube-state-metrics.",
+<<<<<<< HEAD
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -255,12 +322,14 @@
         "x": 0,
         "y": 13
       },
+=======
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 14 },
+>>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -273,26 +342,25 @@
       "targets": [
         {
           "refId": "A",
+<<<<<<< HEAD
           "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"microservices\"}[15m]))",
+=======
+          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[15m]))",
+>>>>>>> main
           "legendFormat": "{{pod}}",
           "range": true
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     },
     {
       "id": 6,
       "title": "Deployment Available Replicas",
       "type": "table",
+<<<<<<< HEAD
       "description": "Current available replicas per Deployment in the microservices namespace.",
       "datasource": {
         "type": "prometheus",
@@ -304,12 +372,59 @@
         "x": 12,
         "y": 16
       },
+=======
+      "description": "Current available replicas per Deployment in the selected namespace.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 14 },
+>>>>>>> main
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
+          "color": { "mode": "palette-classic" }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+<<<<<<< HEAD
+          "expr": "kube_deployment_status_replicas_available{namespace=\"microservices\"}",
+          "legendFormat": "{{deployment}}",
+          "range": true,
+=======
+          "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\"}",
+          "legendFormat": "{{deployment}}",
+          "range": false,
+>>>>>>> main
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": { "show": false, "reducer": ["sum"] }
+      }
+    },
+    {
+      "id": 200,
+      "title": "2. HTTP & gRPC RED Telemetry (Grafana Beyla eBPF)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 8,
+      "title": "Service Request Rate — HTTP & gRPC (req/s)",
+      "type": "timeseries",
+      "description": "Per-Deployment HTTP and gRPC server request throughput exported by Grafana Beyla.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 23 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": { "mode": "palette-classic" },
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "smooth",
@@ -322,30 +437,148 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "kube_deployment_status_replicas_available{namespace=\"microservices\"}",
-          "legendFormat": "{{deployment}}",
-          "range": true,
-          "format": "table",
-          "instant": true
+          "expr": "sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[1m]))",
+          "legendFormat": "HTTP {{k8s_deployment_name}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[1m]))",
+          "legendFormat": "gRPC {{k8s_deployment_name}}",
+          "range": true
         }
       ],
       "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ]
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Service p90 Latency — HTTP & gRPC",
+      "type": "timeseries",
+      "description": "Per-Deployment p90 HTTP/gRPC latency in seconds (AIOpsServiceHighLatency threshold: 0.5s; feeds <service>_latency in rca-api).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 23 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.90, sum by (k8s_deployment_name, le) (rate(http_server_request_duration_seconds_bucket{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])))",
+          "legendFormat": "HTTP p90 {{k8s_deployment_name}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.90, sum by (k8s_deployment_name, le) (rate(rpc_server_call_duration_seconds_bucket{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])))",
+          "legendFormat": "gRPC p90 {{k8s_deployment_name}}",
+          "range": true
         }
+      ],
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Service p50 Median Latency — HTTP & gRPC",
+      "type": "timeseries",
+      "description": "Per-Deployment p50 HTTP/gRPC latency in seconds (feeds <service>_latency-50 in rca-api).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 31 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (k8s_deployment_name, le) (rate(http_server_request_duration_seconds_bucket{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])))",
+          "legendFormat": "HTTP p50 {{k8s_deployment_name}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.50, sum by (k8s_deployment_name, le) (rate(rpc_server_call_duration_seconds_bucket{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])))",
+          "legendFormat": "gRPC p50 {{k8s_deployment_name}}",
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Service Error Ratio — HTTP 5xx & gRPC != OK",
+      "type": "timeseries",
+      "description": "Per-Deployment HTTP 5xx and gRPC non-OK error ratio (AIOpsServiceHighErrorRate threshold: 5%; feeds <service>_error in rca-api).",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 31 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\",http_response_status_code=~\"5..\"}[3m])) or 0 * sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m]))) / (sum by (k8s_deployment_name) (rate(http_server_request_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])) > 0)",
+          "legendFormat": "HTTP 5xx {{k8s_deployment_name}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\",rpc_response_status_code!=\"OK\"}[3m])) or 0 * sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m]))) / (sum by (k8s_deployment_name) (rate(rpc_server_call_duration_seconds_count{k8s_namespace_name=\"$namespace\",k8s_deployment_name!=\"\"}[3m])) > 0)",
+          "legendFormat": "gRPC != OK {{k8s_deployment_name}}",
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
       }
     }
   ],
-  "refresh": "30s",
+  "refresh": "15s",
   "schemaVersion": 39,
   "tags": [
     "kubernetes",
     "microservices",
+    "beyla",
     "prometheus",
     "ai-rca"
   ],
@@ -360,6 +593,25 @@
         "options": [],
         "refresh": 1,
         "hide": 0
+      },
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "custom",
+        "query": "microservices-dev,microservices-staging,microservices-prod",
+        "current": {
+          "selected": true,
+          "text": "microservices-dev",
+          "value": "microservices-dev"
+        },
+        "options": [
+          { "selected": true, "text": "microservices-dev", "value": "microservices-dev" },
+          { "selected": false, "text": "microservices-staging", "value": "microservices-staging" },
+          { "selected": false, "text": "microservices-prod", "value": "microservices-prod" }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
       }
     ]
   },
@@ -369,8 +621,12 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Microservices Overview",
+  "title": "Microservices & Beyla RED Overview",
   "uid": "microservices-overview",
+<<<<<<< HEAD
   "version": 2,
+=======
+  "version": 3,
+>>>>>>> main
   "weekStart": ""
 }

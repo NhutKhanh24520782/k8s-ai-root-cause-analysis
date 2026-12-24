@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import argparse
 import json
 import os
@@ -106,6 +107,12 @@ def main():
     args = parser.parse_args()
 
     run_traffic_generator(args.gateway, args.rate, args.duration)
+=======
+"""Backward-compatible entry point for the frontend traffic generator."""
+
+from traffic_generator import main
+
+>>>>>>> main
 
 if __name__ == "__main__":
     main()

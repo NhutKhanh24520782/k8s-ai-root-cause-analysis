@@ -4,6 +4,12 @@
 grafana:
   enabled: true
   adminUser: admin
+<<<<<<< HEAD
+=======
+  deploymentStrategy:
+    type: Recreate
+    rollingUpdate: null
+>>>>>>> main
   persistence:
     type: pvc
     enabled: true
@@ -32,14 +38,106 @@ prometheus:
       limits:
         cpu: "1"
         memory: 1Gi
+<<<<<<< HEAD
   # Các microservices hiện tại (Online Boutique) giao tiếp chủ yếu qua gRPC và chưa expose endpoint /metrics.
   # Metrics pod/container/node (CPU, RAM, network, restarts, replicas) được thu thập qua kubelet/cAdvisor,
   # kube-state-metrics và node-exporter. Bổ sung ServiceMonitor tại đây nếu tích hợp OTel Collector hoặc /metrics.
   additionalServiceMonitors: []
+=======
+  # Online Boutique HTTP/gRPC RED metrics được thu thập qua Grafana Beyla ServiceMonitor (beyla-values.yaml).
+  # Tại đây khai báo thêm ServiceMonitor cho rca-api (:8000/metrics) để cấp dữ liệu cho dashboard RCA Model Monitoring.
+  additionalServiceMonitors:
+    - name: rca-api
+      selector:
+        matchLabels:
+          app: rca-api
+      namespaceSelector:
+        matchNames:
+          - microservices-dev
+          - microservices-staging
+          - microservices-prod
+      endpoints:
+        - port: http
+          path: /metrics
+          interval: 15s
+  podMonitorSelector: {}
+
+>>>>>>> main
 
 # Alertmanager
 alertmanager:
   enabled: true
+
+  alertmanagerSpec:
+    secrets:
+      - slack-webhooks
+
+  config:
+    global:
+      resolve_timeout: 5m
+
+    route:
+      receiver: default
+      group_by:
+        - alertname
+        - namespace
+        - service
+        - pod
+
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 30m
+
+      routes:
+        - matchers:
+            - category="application"
+            - env="dev"
+          receiver: rca-webhook
+          continue: true
+
+        - matchers:
+            - category="infrastructure"
+          receiver: infrastructure-slack
+
+        - matchers:
+            - category="application"
+          receiver: application-slack
+
+    receivers:
+      - name: default
+
+      - name: rca-webhook
+        webhook_configs:
+          - url: 'http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager'
+            send_resolved: true
+
+      - name: infrastructure-slack
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/slack-webhooks/infra-url
+            send_resolved: true
+            title: '🚨 Infrastructure Alert: {{ .CommonLabels.alertname }}'
+            text: |
+              *Cluster:* ai-rca-dev-cluster
+              *Namespace:* {{ .CommonLabels.namespace }}
+              *Severity:* {{ .CommonLabels.severity }}
+
+              {{ range .Alerts }}
+              *Description:* {{ .Annotations.description }}
+              {{ end }}
+
+      - name: application-slack
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/slack-webhooks/app-url
+            send_resolved: true
+            title: '⚠️ Application Alert: {{ .CommonLabels.alertname }}'
+            text: |
+              *Cluster:* ai-rca-dev-cluster
+              *Service:* {{ .CommonLabels.service }}
+              *Severity:* {{ .CommonLabels.severity }}
+
+              {{ range .Alerts }}
+              *Description:* {{ .Annotations.description }}
+              {{ end }}
 
 # Thu thập metrics từ Kubernetes resources
 kubeStateMetrics:

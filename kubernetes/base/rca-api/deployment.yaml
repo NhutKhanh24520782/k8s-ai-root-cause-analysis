@@ -1,8 +1,20 @@
+<<<<<<< HEAD
+=======
+# RCA API — FastAPI service that serves the XGBoost fault predictions (rca-api/).
+#
+# The model is baked into the image (see rca-api/Dockerfile), so there is no
+# volume to mount: a new model means a new image tag.
+#
+# Environment overlays set the namespace for this Deployment and Service.
+>>>>>>> main
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rca-api
+<<<<<<< HEAD
   namespace: ml-stack
+=======
+>>>>>>> main
   labels:
     app: rca-api
     app.kubernetes.io/name: rca-api
@@ -20,14 +32,23 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: "/metrics"
+<<<<<<< HEAD
         prometheus.io/port: "8080"
     spec:
       containers:
         - name: rca-api
+=======
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: rca-api
+          # Replaced per environment by the "images" list of each overlay.
+>>>>>>> main
           image: rca-api:latest
           imagePullPolicy: Always
           ports:
             - name: http
+<<<<<<< HEAD
               containerPort: 8080
               protocol: TCP
           env:
@@ -41,22 +62,52 @@ spec:
               value: "0.65"
             - name: BUFFER_SIZE
               value: "20"
+=======
+              containerPort: 8000
+              protocol: TCP
+          # MODEL_DIR and ML_SRC_DIR are already set in the image.
+          # The pod only receives traffic once /health answers, i.e. once the
+          # model has been loaded.
+>>>>>>> main
           readinessProbe:
             httpGet:
               path: /health
               port: http
+<<<<<<< HEAD
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+=======
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Restart the container if /health stops answering.
+>>>>>>> main
           livenessProbe:
             httpGet:
               path: /health
               port: http
+<<<<<<< HEAD
             initialDelaySeconds: 15
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 3
+=======
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          env:
+            - name: PROMETHEUS_URL
+              value: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
+            - name: SLACK_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: slack-webhook-secret
+                  key: webhook_url
+>>>>>>> main
           resources:
             requests:
               cpu: 100m
@@ -64,4 +115,7 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+<<<<<<< HEAD
 
+=======
+>>>>>>> main

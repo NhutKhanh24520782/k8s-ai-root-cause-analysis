@@ -2,18 +2,31 @@ apiVersion: v1
 kind: Service
 metadata:
   name: rca-api
+<<<<<<< HEAD
   namespace: ml-stack
+=======
+>>>>>>> main
   labels:
     app: rca-api
     app.kubernetes.io/name: rca-api
     app.kubernetes.io/part-of: ai-rca
 spec:
+<<<<<<< HEAD
+=======
+  type: ClusterIP
+>>>>>>> main
   selector:
     app: rca-api
   ports:
     - name: http
+<<<<<<< HEAD
       port: 8080
       targetPort: http
       protocol: TCP
   type: ClusterIP
 
+=======
+      port: 8000
+      targetPort: http
+      protocol: TCP
+>>>>>>> main

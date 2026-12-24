@@ -18,9 +18,15 @@ spec:
     server: https://kubernetes.default.svc
     namespace: "microservices-staging"
   syncPolicy:
+<<<<<<< HEAD
     automated:
       selfHeal: true
       prune: true
+=======
+    # automated:
+    #   selfHeal: true
+    #   prune: true
+>>>>>>> main
     syncOptions:
       - CreateNamespace=true
     retry:

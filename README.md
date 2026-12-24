@@ -13,6 +13,8 @@ A reference AIOps system that uses Kubernetes telemetry to detect anomalies, col
 - [GitOps CI/CD Pipeline](#gitops-cicd-pipeline)
 - [Data Collection & ML Training](#data-collection--ml-training)
 - [Monitoring](#monitoring)
+- [AIOps Step-by-Step Configuration & Testing Guide](#aiops-step-by-step-configuration--testing-guide)
+- [Live EKS End-to-End Evaluation Results](#live-eks-end-to-end-evaluation-results)
 - [Verification](#verification)
 - [Implementation Status](#implementation-status)
 - [Resource Cleanup](#resource-cleanup)
@@ -61,10 +63,15 @@ flowchart LR
         CHECKOUT --> CATALOG
         MS --> PROM[Prometheus]
         PROM --> GRAFANA[Grafana]
+        PROM -->|PrometheusRule| AM[Alertmanager]
+        AM -->|POST /alertmanager| RCA[RCA API :8000]
+        RCA -->|Query baseline & fault windows| PROM
+        RCA -->|XGBoost + Z-Score Localizer| SLACK[Slack RCA Card]
+        AM -->|Raw alert| SLACK
         PROM --> COLLECT[Metric Collector]
         COLLECT --> DATA[Training Dataset]
         DATA --> ML[ML Pipeline]
-        ML --> RCA[RCA API / Prediction Service]
+        ML -.->|Baked model| RCA
     end
 ```
 
@@ -84,17 +91,15 @@ Main operational flow:
 ├── .github/workflows/        CI and promotion workflows
 ├── argocd/                   ArgoCD installation and Application / App-of-Apps manifests
 ├── kubernetes/
-│   ├── base/                 Shared Kustomize base manifests for microservices & redis-cart
-│   ├── overlays/             Environment overlays (dev, staging, prod)
-│   ├── postgres/             Legacy PostgreSQL manifests (unused by Online Boutique)
-│   └── microservices/        Legacy / manual deployment manifests
+│   ├── base/                 Shared Kustomize base manifests for microservices, redis-cart and rca-api
+│   └── overlays/             Environment overlays (dev, staging, prod)
 ├── microservices/
 │   ├── services/             Source code for the 12 microservices (Online Boutique)
 │   └── docker-compose*.yml   Local build and execution with Docker Compose
 ├── terraform/                VPC, EKS, ECR, IAM, and remote state bootstrap
 ├── monitoring/               Prometheus, Grafana dashboards, and Helm values
 ├── ml/                       Datasets, notebooks, feature engineering, and model training
-├── rca-api/                  Pydantic schemas, predictor contract, and planned FastAPI service
+├── rca-api/                  FastAPI RCA service, Dockerfile, Pydantic schemas, and inference wrapper
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
@@ -104,7 +109,7 @@ Main operational flow:
 ## Prerequisites
 
 | Tool | Recommended Version |
-|---|---|
+| --- | --- |
 | AWS CLI | v2 |
 | Terraform | >= 1.10 |
 | kubectl | Compatible with Kubernetes / EKS |
@@ -169,7 +174,7 @@ See [terraform/README.md](terraform/README.md) for infrastructure details and AW
 The repository supports deployment to three independent namespaces:
 
 | Environment | Namespace | Argo CD sync policy |
-|---|---|---|
+| --- | --- | --- |
 | Development | `microservices-dev` | Automatic sync and self-healing |
 | Staging | `microservices-staging` | Automatic sync and self-healing |
 | Production | `microservices-prod` | Manual sync; no automated sync policy |
@@ -278,7 +283,9 @@ Install ArgoCD:
 ```bash
 kubectl create namespace argocd
 kubectl apply -n argocd \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+  --server-side \
+  --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
 
 kubectl apply -f argocd/apps/app-of-apps.yaml
 ```
@@ -312,8 +319,15 @@ kubectl port-forward -n monitoring \
 Run an individual fault-injection script, for example:
 
 ```bash
-python scripts/fault_injection/inject_payment_failure.py
-python scripts/fault_injection/inject_payment_failure.py --restore
+python scripts/fault_injection/eks_inject_fault.py --service payment-service --fault service_down
+python scripts/fault_injection/eks_inject_fault.py --service payment-service --restore
+```
+
+End-to-end AIOps test (inject → alert → RCA predict → Slack → restore), see [scripts/fault_injection/README.md](scripts/fault_injection/README.md):
+
+```bash
+python scripts/fault_injection/run_aiops_e2e.py --fault webhook          # quick check
+python scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress       # also: memory_leak, payment_failure, db_slowness, network_latency
 ```
 
 > **Live collection limitation:** `run_collection_cycle.py` currently has an empty `FAULT_SCRIPTS` map, so its automatic injection/restoration steps do not dispatch the individual scripts yet. Run the individual scripts and metrics collector manually until that mapping is implemented.
@@ -360,9 +374,13 @@ helm upgrade --install kube-prometheus-stack \
   prometheus-community/kube-prometheus-stack \
   --namespace monitoring \
   --create-namespace \
+  --version 96.3.0 \
   --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
-  --wait
+  --wait \
+  --timeout 10m
 ```
+
+For the dev fault-injection → Alertmanager → RCA prediction → Slack runbook and current limitations, see [monitoring/README.md](monitoring/README.md).
 
 Access Grafana:
 
@@ -371,6 +389,154 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 ```
 
 Prometheus Helm values and Grafana dashboards are located in [monitoring/](monitoring/).
+
+## AIOps Step-by-Step Configuration & Testing Guide
+
+This section walks through configuring and testing the complete **Online Boutique → Fault Injection → Prometheus Alert → Alertmanager → `rca-api` Prediction → Slack Notification** workflow on Amazon EKS (`microservices-dev`).
+
+### Step 1 — Create Namespace & Slack Webhook Secrets
+
+Two Kubernetes Secrets hold Slack Incoming Webhook URLs (keep webhook URL files outside the Git repository):
+
+1. `slack-webhooks` in `monitoring` (used by Alertmanager for raw infrastructure and application alerts):
+
+```bash
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl create secret generic slack-webhooks \
+  --namespace monitoring \
+  --from-file=infra-url="<PATH_TO_INFRA_WEBHOOK_FILE>" \
+  --from-file=app-url="<PATH_TO_APP_WEBHOOK_FILE>" \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+2. `slack-webhook-secret` in `microservices-dev` (used by `rca-api` to post AI Root-Cause Analysis cards):
+
+```bash
+kubectl create namespace microservices-dev --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl create secret generic slack-webhook-secret \
+  --namespace microservices-dev \
+  --from-file=webhook_url="<PATH_TO_RCA_WEBHOOK_FILE>" \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+### Step 2 — Deploy Monitoring Stack, Grafana Beyla (eBPF) & Prometheus Alert Rules
+
+1. Install `kube-prometheus-stack` (which configures Alertmanager to forward `category="application", env="dev"` alerts to `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager`):
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+
+helm upgrade --install kube-prometheus-stack \
+  prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace \
+  --version 96.3.0 \
+  --values monitoring/helm-values/kube-prometheus-stack-values.yaml \
+  --wait \
+  --timeout 10m
+```
+
+2. Deploy **Grafana Beyla** (`monitoring/helm-values/beyla-values.yaml`) as an eBPF DaemonSet with a `ServiceMonitor` (`release: kube-prometheus-stack`) to export zero-code HTTP & gRPC server latency histograms, request rates, and status codes (`http_server_request_duration_seconds_*`, `rpc_server_call_duration_seconds_*` — full verified schema in [docs/beyla_metrics_schema.md](docs/beyla_metrics_schema.md)):
+
+```bash
+helm upgrade --install beyla \
+  grafana/beyla \
+  --namespace monitoring \
+  --version 1.16.22 \
+  --values monitoring/helm-values/beyla-values.yaml \
+  --wait
+
+# Verify Beyla DaemonSet, ServiceMonitor, and live /metrics output:
+kubectl rollout status daemonset/beyla -n monitoring --timeout=120s
+kubectl get daemonset,svc,servicemonitor -n monitoring -l app.kubernetes.io/name=beyla
+kubectl port-forward -n monitoring svc/beyla 9400:9400
+# In another terminal:
+curl -s http://127.0.0.1:9400/metrics | grep -E "^(http_server_request_duration_seconds|rpc_server_call_duration_seconds)_count" | head -n 20
+```
+
+3. Apply the Online Boutique `PrometheusRule` manifests (resource + HTTP/gRPC latency & error rules):
+
+```bash
+kubectl wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --timeout=120s
+kubectl apply --recursive -f monitoring/prometheus-rules/dev/
+kubectl get prometheusrules -n monitoring
+```
+
+### Step 3 — Deploy Online Boutique & `rca-api` via ArgoCD
+
+Ensure container images (including `rca-api` with the baked `ml/models/xgboost/` model) are pushed to ECR and referenced in `kubernetes/overlays/dev/kustomization.yaml`, then sync with ArgoCD:
+
+```bash
+kubectl apply -f argocd/apps/app-of-apps.yaml
+
+# Force an immediate refresh after pushing manifest updates to Git:
+kubectl annotate application microservices-dev -n argocd argocd.argoproj.io/refresh=hard --overwrite
+
+# Verify all 13 deployments (11 Online Boutique apps + redis-cart + rca-api) are Ready:
+kubectl rollout status deployment/rca-api -n microservices-dev --timeout=120s
+kubectl get pods,svc -n microservices-dev
+```
+
+### Step 4 — Unit Tests (`pytest`) & Cluster Pre-Flight Verification
+
+Run the local `rca-api` unit/integration test suite (validates PromQL HTTP/gRPC latency/load/error extraction, unit conversion, multi-replica summing, carry-forward, rule manifests, and XGBoost latency-fault detection without needing a live cluster), then run the cluster health checks once EKS is up:
+
+```bash
+python -m pytest rca-api/tests -v
+python scripts/test_aiops_layers.py
+python scripts/fault_injection/run_aiops_e2e.py --fault normal
+```
+
+### Step 5 — Test Individual Faults or Full End-to-End Suite
+
+`scripts/fault_injection/run_aiops_e2e.py` automates **fault injection → waiting for Prometheus alert `firing` → waiting for `rca-api` inference & Slack delivery (`HTTP 200`) → clean pod/ArgoCD restoration**:
+
+```bash
+# 1. Fast synthetic webhook sanity check on healthy cluster (expects `normal`)
+python -u scripts/fault_injection/run_aiops_e2e.py --fault webhook
+
+# 2. Individual infrastructure-level faults on Online Boutique services
+python -u scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress       # default: ad-service (500m CPU limit)
+python -u scripts/fault_injection/run_aiops_e2e.py --fault memory_leak      # default: recommendation-service
+python -u scripts/fault_injection/run_aiops_e2e.py --fault payment_failure  # default: payment-service (scale to 0)
+python -u scripts/fault_injection/run_aiops_e2e.py --fault db_slowness      # default: redis-cart (CPU starvation)
+python -u scripts/fault_injection/run_aiops_e2e.py --fault network_latency  # default: frontend (tc netem +2200ms)
+
+# Target any other Online Boutique service explicitly:
+python -u scripts/fault_injection/run_aiops_e2e.py --fault cpu_stress --service frontend
+
+# 3. Run all 6 scenarios sequentially and export JSON accuracy report (~18 minutes)
+python -u scripts/fault_injection/run_aiops_e2e.py --fault all --report-json docs/live_eks_evaluation_with_latency.json
+```
+
+> **Note on ArgoCD `selfHeal` & Deduplication:** For `payment_failure` (`service_down`), `eks_inject_fault.py` automatically pauses `selfHeal` on `ai-rca-root-app` and `microservices-dev` during the outage and re-enables both upon restoration. `rca-api` deduplicates repeated Alertmanager webhooks by `alertname/namespace/service` for 10 minutes.
+
+## Live EKS End-to-End Evaluation Results
+
+Executed live on `ai-rca-dev-cluster` (`microservices-dev`) with **Grafana Beyla eBPF** HTTP/gRPC RED telemetry enabled across all 6 EKS worker nodes (`docs/live_eks_evaluation_with_latency.json`, compared against the pre-Beyla cAdvisor-only baseline in `docs/live_eks_evaluation.json`):
+
+| Scenario | Target Service | Injection Method | Prometheus Alert | Alert Fired | Top-3 Suspected Services (`rca-api`) | Root-Cause Hit | XGBoost Pre-Beyla | XGBoost + Beyla eBPF (Confidence) | Slack Delivered |
+|---|---|---|---|---|---|---|---|---|---|
+| `normal` (baseline) | *(healthy cluster)* | Synthetic webhook | `AIOpsHealthyBaseline` | YES | `payment-service`, `cart-service`, `shipping-service` | — | `normal` (`99.98%`) | **`normal` (`99.99%`)** | YES (`200`) |
+| `payment_failure` | `payment-service` | Scale replicas `1 → 0` | `AIOpsDeploymentUnavailable` | YES | **`payment-service`**, `frontend`, `checkout-service` | **Top-1 (#1)** | `normal` (`99.91%`) | **`fault` (`98.61%`)** | YES (`200`) |
+| `memory_leak` | `recommendation-service` | `+175 MiB` heap buffer | `AIOpsWorkloadMemoryHigh` | YES | **`recommendation-service`**, `frontend`, `shipping-service` | **Top-1 (#1)** | `fault` (`99.85%`) | **`fault` (`99.98%`)** | YES (`200`) |
+| `cpu_stress` (`500m`) | `ad-service` | 2-worker CPU burn | `AIOpsWorkloadCpuHigh` | YES | **`ad-service`**, `payment-service`, `cart-service` | **Top-1 (#1)** | `fault` (`99.38%`)* | **`fault` (`99.06%`)** | YES (`200`) |
+| `db_slowness` (`200m`) | `redis-cart` | Redis CPU starvation | `AIOpsWorkloadCpuHigh` | YES | `cart-service`, **`redis-cart`**, `checkout-service` | **Top-2 (#2)** | `normal` (`92.62%`) | `normal` (`51.71%`) / **`fault` (`82.87%`)**† | YES (`200`) |
+| `network_latency` | `frontend` | `tc netem delay 2200ms` | `AIOpsDeploymentUnavailable` | YES | **`frontend`**, `cart-service`, `ad-service` | **Top-1 (#1)** | `normal` (`58.43%`) | **`fault` (`99.98%`)** | YES (`200`) |
+
+*\*Pre-Beyla `500m` CPU stress verified on `frontend`; on `300m`-capped `checkout-service`, Linux CFS throttles CPU at `30%` of one core (`max_cpu_pct ≈ 25.8%`, below the RCAEval XGBoost `27.5%–37.0%` median/Q3 split thresholds) while still ranking `checkout-service` Top-1 (`anomaly_z = 43.98`).*  
+*†In the initial sequential run 3 minutes after Beyla rollout, `[T-30m, T-10m]` overlapped pre-Beyla zero-load history (`fault_probability = 48.29%` vs. `7.38%` pre-Beyla); re-evaluated against a warm post-Beyla baseline on the exact same EKS fault window (`1798051195..1798051375`), `db_slowness` classifies as **`fault` (`82.87%` confidence)**.*
+
+### Accuracy & Engineering Findings
+
+- **End-to-End Pipeline & Slack Delivery:** **100% (`6/6`)** — every scenario triggered its Prometheus alert, routed through Alertmanager to `rca-api /alertmanager`, queried pre-fault `[T-30m, T-10m]` baseline and `[T-3m, T]` fault telemetry from Prometheus, posted a formatted Block Kit RCA card to Slack, and restored workloads cleanly.
+- **Root-Cause Service Localization (`suspected_services`):** **80% Top-1 (`4/5`) and 100% Top-3 (`5/5`)** — every direct service fault (`payment-service`, `recommendation-service`, `ad-service`, `frontend`) is pinpointed at **#1**; during `redis-cart` CPU starvation (`db_slowness`), Beyla captures the resulting gRPC latency surge on its direct caller `cart-service` (`#1`, `latency_ms`) alongside `redis-cart` (`#2`, `cpu`), surfacing the complete causal chain in Top-2.
+- **Impact of Grafana Beyla eBPF on Zero-Shot XGBoost Binary Classification (`50.0% → 83.3%–100%`):**
+  - Because ~59% of the RCAEval-trained XGBoost decision gain comes from HTTP/gRPC latency & load features (`mean_lat_z`, `max_lat_ratio`, `max_lat50_ratio`), adding zero-code Beyla eBPF telemetry improved live binary classification from **`3/6 (50.0%)`** pre-Beyla to **`5/6 (83.3%)`** in cold-start sequential testing and **`6/6 (100.0%)`** with a warm 30-minute Beyla baseline — flipping both `payment_failure` (`normal 99.91% → fault 98.61%`) and `network_latency` (`normal 58.43% → fault 99.98%`) while preserving **0% false positives** on healthy cluster traffic (`99.99%` `normal`).
 
 ## Verification
 
@@ -404,7 +570,7 @@ kubectl get pods,svc -n microservices-dev
 ## Implementation Status
 
 | Component | Status |
-|---|---|
+| --- | --- |
 | AWS VPC & EKS via Terraform | Configured |
 | ECR repositories | Configured |
 | Microservices (Online Boutique) & Redis | Manifests and source code ready |
@@ -412,12 +578,12 @@ kubectl get pods,svc -n microservices-dev
 | GitHub Actions CI/CD | Workflows ready |
 | ArgoCD App-of-Apps | Manifests ready |
 | Prometheus & Grafana | Configured |
-| Fault injection & data collection | Individual scripts ready; automated live-cycle routing incomplete |
+| Fault injection & data collection | Five fault types via `eks_inject_fault.py` / `run_aiops_e2e.py` on any Online Boutique service; automated dataset cycle (`run_collection_cycle.py`) still has an empty `FAULT_SCRIPTS` map |
 | ML training & prediction | Pipeline and benchmark documentation ready |
 | MLflow experiment tracking | Integrated in training code |
 | Cleaned CSV / `.joblib` model artifacts | Generated locally; excluded from Git |
-| FastAPI RCA API | Not implemented; schemas and Kubernetes manifests exist |
-| Slack alert integration | Not implemented |
+| FastAPI RCA API | Implemented (`main.py`, `Dockerfile`, `requirements.txt`) and enabled in Kustomize base & overlays (requires `rca-api` ECR repo & image push) |
+| AIOps flow (inject → alert → rca-api predict → Slack) | Implemented for `dev`: rules on cAdvisor/kube-state-metrics → Alertmanager → `rca-api /alertmanager` → Prometheus window → XGBoost model → Slack RCA card. Verified on the dev cluster with `run_aiops_e2e.py`; see [monitoring/README.md](monitoring/README.md#7-quy-trình-aiops-inject--alert--rca-predict--slack) |
 | Jenkins pipeline | No Jenkinsfile; GitHub Actions is the active CI/CD system |
 | Shopping assistant | Source/Compose exists; Kubernetes base deployment is disabled |
 
@@ -430,7 +596,7 @@ kubectl get pods,svc -n microservices-dev
 - Training uses a group split by `run_id` rather than random row-level splitting to reduce temporal leakage.
 - Pydantic schemas and a `RCAPredictor` inference wrapper define the ML-to-RCA API contract.
 - GitHub Actions and Kustomize overlays provide tag-based promotion for `dev`, `staging`, and `prod`; Argo CD deploys dev/staging automatically and leaves production manual.
-- The RCA API directory contains Pydantic schemas and the ML predictor wrapper, plus optional Kubernetes manifests, but no FastAPI application, Dockerfile, requirements file, or deployed API implementation exists.
+- The `rca-api/` directory now implements the FastAPI service (`main.py` with `/health`, `/predict`, `/metrics`), `Dockerfile` (baking `ml/models/xgboost/`), and `requirements.txt`, and is enabled in `kubernetes/base/kustomization.yaml` and `kubernetes/overlays/{dev,staging,prod}/kustomization.yaml` (ensure the `rca-api` ECR repository exists and the image is pushed before Argo CD syncs).
 - The automated live collection cycle does not currently invoke any fault script because `FAULT_SCRIPTS` is empty; use the individual injection scripts until this is implemented.
 - The trained model files, cleaned dataset, and MLflow artifacts are intentionally ignored by Git and must be generated or restored before inference.
 
@@ -446,7 +612,7 @@ kubectl delete -f argocd/apps/microservices-staging.yaml --ignore-not-found
 kubectl delete -f argocd/apps/microservices-prod.yaml --ignore-not-found
 
 # Remove workloads and supporting namespaces.
-kubectl delete namespace microservices-dev microservices-staging microservices-prod monitoring ml-stack argocd --ignore-not-found
+kubectl delete namespace microservices-dev microservices-staging microservices-prod monitoring argocd --ignore-not-found
 
 cd terraform
 terraform destroy

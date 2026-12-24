@@ -1,0 +1,290 @@
+{
+  "adservice__cpu": {
+    "mean": 1.783263376676064,
+    "std": 1.0
+  },
+  "adservice__mem_mib": {
+    "mean": 91.12779947916667,
+    "std": 1.0
+  },
+  "adservice__latency_ms": {
+    "mean": 4.706359140139076,
+    "std": 0.25
+  },
+  "adservice__latency50_ms": {
+    "mean": 3.1852544674668852,
+    "std": 0.25
+  },
+  "adservice__load_rps": {
+    "mean": 59.01311666666667,
+    "std": 18.266789833800086
+  },
+  "adservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "cartservice__cpu": {
+    "mean": 5.827335224409542,
+    "std": 1.0
+  },
+  "cartservice__mem_mib": {
+    "mean": 50.769954427083334,
+    "std": 1.0
+  },
+  "cartservice__latency_ms": {
+    "mean": 8.556152268156525,
+    "std": 0.8474393107512996
+  },
+  "cartservice__latency50_ms": {
+    "mean": 3.819382115888378,
+    "std": 0.25
+  },
+  "cartservice__load_rps": {
+    "mean": 100.43274166666667,
+    "std": 30.645103459044734
+  },
+  "cartservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "checkoutservice__cpu": {
+    "mean": 1.1618129579968917,
+    "std": 1.0
+  },
+  "checkoutservice__mem_mib": {
+    "mean": 10.93125,
+    "std": 1.0
+  },
+  "checkoutservice__latency_ms": {
+    "mean": 56.62683783571372,
+    "std": 3.945095065585448
+  },
+  "checkoutservice__latency50_ms": {
+    "mean": 42.23112866708431,
+    "std": 0.7744624877799194
+  },
+  "checkoutservice__load_rps": {
+    "mean": 3.649608333333333,
+    "std": 3.7699101079763455
+  },
+  "checkoutservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "currencyservice__cpu": {
+    "mean": 8.318341424888862,
+    "std": 1.0
+  },
+  "currencyservice__mem_mib": {
+    "mean": 39.541178385416664,
+    "std": 1.171318885245873
+  },
+  "currencyservice__latency_ms": {
+    "mean": 5.062887402904469,
+    "std": 0.25
+  },
+  "currencyservice__latency50_ms": {
+    "mean": 3.1375027095617716,
+    "std": 0.25
+  },
+  "currencyservice__load_rps": {
+    "mean": 315.64822499999997,
+    "std": 81.60084699298301
+  },
+  "currencyservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "emailservice__cpu": {
+    "mean": 0.8445336691008092,
+    "std": 1.0
+  },
+  "emailservice__mem_mib": {
+    "mean": 40.298990885416664,
+    "std": 1.0
+  },
+  "emailservice__latency_ms": {
+    "mean": 4.6,
+    "std": 0.25
+  },
+  "emailservice__latency50_ms": {
+    "mean": 3.109653819370347,
+    "std": 0.25
+  },
+  "emailservice__load_rps": {
+    "mean": 3.653975,
+    "std": 3.72677996249965
+  },
+  "emailservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "frontend__cpu": {
+    "mean": 17.59663167352283,
+    "std": 1.0
+  },
+  "frontend__mem_mib": {
+    "mean": 16.4755859375,
+    "std": 1.0
+  },
+  "frontend__latency_ms": {
+    "mean": 231.103091670658,
+    "std": 41.20533551698535
+  },
+  "frontend__latency50_ms": {
+    "mean": 78.77908251882468,
+    "std": 4.609294421435663
+  },
+  "frontend__load_rps": {
+    "mean": 52.02138333333333,
+    "std": 16.35372026991616
+  },
+  "frontend__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "main__cpu": {
+    "mean": 7.77444869034005,
+    "std": 1.0
+  },
+  "main__mem_mib": {
+    "mean": 68.72796223958333,
+    "std": 1.0
+  },
+  "main__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "main__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "main__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "main__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "paymentservice__cpu": {
+    "mean": 0.5020606920586775,
+    "std": 1.0
+  },
+  "paymentservice__mem_mib": {
+    "mean": 35.264095052083334,
+    "std": 1.0
+  },
+  "paymentservice__latency_ms": {
+    "mean": 4.657215010373585,
+    "std": 0.25
+  },
+  "paymentservice__latency50_ms": {
+    "mean": 3.0839949162517644,
+    "std": 0.25
+  },
+  "paymentservice__load_rps": {
+    "mean": 3.65,
+    "std": 3.6684551861860806
+  },
+  "paymentservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "productcatalogservice__cpu": {
+    "mean": 8.43349451716772,
+    "std": 1.0
+  },
+  "productcatalogservice__mem_mib": {
+    "mean": 9.090266927083333,
+    "std": 1.0
+  },
+  "productcatalogservice__latency_ms": {
+    "mean": 4.702627342952797,
+    "std": 0.25
+  },
+  "productcatalogservice__latency50_ms": {
+    "mean": 2.4090913561348315,
+    "std": 0.25
+  },
+  "productcatalogservice__load_rps": {
+    "mean": 572.9530083333334,
+    "std": 148.11104082629657
+  },
+  "productcatalogservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "recommendationservice__cpu": {
+    "mean": 6.6173793209590075,
+    "std": 1.0
+  },
+  "recommendationservice__mem_mib": {
+    "mean": 44.66962890625,
+    "std": 1.0
+  },
+  "recommendationservice__latency_ms": {
+    "mean": 11.397712804537566,
+    "std": 2.20828576004998
+  },
+  "recommendationservice__latency50_ms": {
+    "mean": 7.156754242585233,
+    "std": 0.25
+  },
+  "recommendationservice__load_rps": {
+    "mean": 74.93399166666669,
+    "std": 23.76422285186401
+  },
+  "recommendationservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "redis__cpu": {
+    "mean": 0.42555193311364664,
+    "std": 1.0
+  },
+  "redis__mem_mib": {
+    "mean": 2.943359375,
+    "std": 1.0
+  },
+  "redis__latency_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "redis__latency50_ms": {
+    "mean": 0.0,
+    "std": 0.25
+  },
+  "redis__load_rps": {
+    "mean": 0.0,
+    "std": 1.0
+  },
+  "redis__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  },
+  "shippingservice__cpu": {
+    "mean": 0.9646254215089507,
+    "std": 1.0
+  },
+  "shippingservice__mem_mib": {
+    "mean": 8.628092447916666,
+    "std": 1.0
+  },
+  "shippingservice__latency_ms": {
+    "mean": 4.601640547997412,
+    "std": 0.25
+  },
+  "shippingservice__latency50_ms": {
+    "mean": 2.38858442348143,
+    "std": 0.25
+  },
+  "shippingservice__load_rps": {
+    "mean": 30.062483333333333,
+    "std": 13.616019939874338
+  },
+  "shippingservice__error_rate": {
+    "mean": 0.0,
+    "std": 0.005
+  }
+}

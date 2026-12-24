@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/gitops
+      - beyla
     tags:
       - "v*"
   pull_request:
@@ -545,6 +546,10 @@ jobs:
             | product-catalog-service | `${{ steps.login-ecr.outputs.registry }}/product-catalog-service:${{ steps.tag.outputs.value }}` |
             | recommendation-service | `${{ steps.login-ecr.outputs.registry }}/recommendation-service:${{ steps.tag.outputs.value }}` |
             | shipping-service | `${{ steps.login-ecr.outputs.registry }}/shipping-service:${{ steps.tag.outputs.value }}` |
+<<<<<<< HEAD
+=======
+            | rca-api | `${{ steps.login-ecr.outputs.registry }}/rca-api:${{ steps.tag.outputs.value }}` |
+>>>>>>> main
 
             ---
             *To deploy this release to EKS, trigger the **[CD — Approve & Promote](${{ github.server_url }}/${{ github.repository }}/actions/workflows/cd-approve.yml)** workflow.*

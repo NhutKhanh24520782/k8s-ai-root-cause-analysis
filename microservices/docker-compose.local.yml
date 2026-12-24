@@ -82,4 +82,8 @@ services:
     build:
       context: ./services/loadgenerator
       platforms:
+<<<<<<< HEAD
         - linux/amd64
+=======
+        - linux/amd64
+>>>>>>> main

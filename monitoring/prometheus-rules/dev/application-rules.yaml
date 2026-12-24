@@ -1,0 +1,195 @@
+# =============================================================================
+# AIOps application alert rules (dev) for Online Boutique.
+#
+# Telemetry sources:
+#   - cAdvisor            (container_cpu_*, container_memory_*)
+#   - kube-state-metrics  (kube_deployment_status_replicas_available)
+#   - Grafana Beyla eBPF  (http_server_request_duration_seconds_*,
+#                          rpc_server_call_duration_seconds_*)
+#
+# Every rule carries `category=application`, `env=dev` (routed by Alertmanager
+# to rca-api /alertmanager and application-slack) plus `service` and `namespace`
+# labels identifying the affected Online Boutique Deployment. `load-generator`
+# and `rca-api` are excluded from all rules.
+# =============================================================================
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: application-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+
+spec:
+  groups:
+    - name: application.workload-resource
+      interval: 15s
+      rules:
+        - alert: AIOpsWorkloadCpuHigh
+          expr: |-
+            label_replace(
+              sum by (namespace, pod, container) (
+                rate(container_cpu_usage_seconds_total{
+                  namespace="microservices-dev",
+                  container!="",
+                  container!="POD",
+                  pod!~"load-generator.*|rca-api.*"
+                }[3m])
+              ) > 0.15,
+              "service", "$1", "pod", "(.+)-[a-z0-9]{5,10}-[a-z0-9]{5}"
+            )
+          for: 1m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: cpu_stress
+          annotations:
+            summary: "High CPU usage on workload pod"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using more than 0.15 CPU cores."
+
+        - alert: AIOpsWorkloadMemoryHigh
+          expr: |-
+            label_replace(
+              container_memory_working_set_bytes{
+                namespace="microservices-dev",
+                container!="",
+                container!="POD",
+                pod!~"load-generator.*|rca-api.*|redis-cart.*"
+              } > 188743680,
+              "service", "$1", "pod", "(.+)-[a-z0-9]{5,10}-[a-z0-9]{5}"
+            )
+          for: 1m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: memory_leak
+          annotations:
+            summary: "High memory usage on workload container"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is using more than 180 MiB memory."
+
+        - alert: AIOpsDeploymentUnavailable
+          expr: |-
+            label_replace(
+              kube_deployment_status_replicas_available{
+                namespace="microservices-dev",
+                deployment!~"load-generator|rca-api"
+              } == 0,
+              "service", "$1", "deployment", "(.+)"
+            )
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            env: dev
+            incident_type: service_unavailable
+          annotations:
+            summary: "Deployment has no available replicas"
+            description: "Deployment {{ $labels.deployment }} in namespace {{ $labels.namespace }} has 0 available replicas."
+
+    - name: application.http-grpc-red
+      interval: 15s
+      rules:
+        - alert: AIOpsServiceHighLatency
+          expr: |-
+            label_replace(
+              label_replace(
+                (
+                  histogram_quantile(
+                    0.90,
+                    sum by (k8s_namespace_name, k8s_deployment_name, le) (
+                      rate(http_server_request_duration_seconds_bucket{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api"
+                      }[3m])
+                    )
+                  )
+                  or
+                  histogram_quantile(
+                    0.90,
+                    sum by (k8s_namespace_name, k8s_deployment_name, le) (
+                      rate(rpc_server_call_duration_seconds_bucket{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api"
+                      }[3m])
+                    )
+                  )
+                ) > 0.5,
+                "service", "$1", "k8s_deployment_name", "(.+)"
+              ),
+              "namespace", "$1", "k8s_namespace_name", "(.+)"
+            )
+          for: 1m
+          labels:
+            severity: warning
+            category: application
+            env: dev
+            incident_type: network_latency
+          annotations:
+            summary: "High p90 HTTP/gRPC latency on service"
+            description: "Service {{ $labels.service }} in namespace {{ $labels.namespace }} has p90 request latency above 0.5s."
+
+        - alert: AIOpsServiceHighErrorRate
+          expr: |-
+            label_replace(
+              label_replace(
+                (
+                  (
+                    sum by (k8s_namespace_name, k8s_deployment_name) (
+                      rate(http_server_request_duration_seconds_count{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api",
+                        http_response_status_code=~"5.."
+                      }[3m])
+                    )
+                    /
+                    (
+                      sum by (k8s_namespace_name, k8s_deployment_name) (
+                        rate(http_server_request_duration_seconds_count{
+                          k8s_namespace_name="microservices-dev",
+                          k8s_deployment_name!="",
+                          k8s_deployment_name!~"load-generator|rca-api"
+                        }[3m])
+                      ) > 0.05
+                    )
+                  )
+                  or
+                  (
+                    sum by (k8s_namespace_name, k8s_deployment_name) (
+                      rate(rpc_server_call_duration_seconds_count{
+                        k8s_namespace_name="microservices-dev",
+                        k8s_deployment_name!="",
+                        k8s_deployment_name!~"load-generator|rca-api",
+                        rpc_response_status_code!="OK"
+                      }[3m])
+                    )
+                    /
+                    (
+                      sum by (k8s_namespace_name, k8s_deployment_name) (
+                        rate(rpc_server_call_duration_seconds_count{
+                          k8s_namespace_name="microservices-dev",
+                          k8s_deployment_name!="",
+                          k8s_deployment_name!~"load-generator|rca-api"
+                        }[3m])
+                      ) > 0.05
+                    )
+                  )
+                ) > 0.05,
+                "service", "$1", "k8s_deployment_name", "(.+)"
+              ),
+              "namespace", "$1", "k8s_namespace_name", "(.+)"
+            )
+          for: 1m
+          labels:
+            severity: critical
+            category: application
+            env: dev
+            incident_type: payment_failure
+          annotations:
+            summary: "High HTTP/gRPC error rate on service"
+            description: "Service {{ $labels.service }} in namespace {{ $labels.namespace }} has HTTP 5xx or gRPC error rate above 5%."

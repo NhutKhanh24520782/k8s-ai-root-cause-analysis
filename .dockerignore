@@ -35,8 +35,10 @@ env/
 .coverage
 htmlcov/
 
-# ML artifacts — served separately; do not bundle into the API image
+# ML artifacts — not bundled into images, except the exported XGBoost model
+# that rca-api/Dockerfile bakes into the RCA API image
 ml/models/
+!ml/models/xgboost/*.json
 ml/artifacts/
 ml/data/
 mlruns/

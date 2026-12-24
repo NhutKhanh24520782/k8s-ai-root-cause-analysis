@@ -1,0 +1,13 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir urllib3 requests
+
+COPY scripts/aiops_workflow.py /workspace/scripts/aiops_workflow.py
+COPY scripts/fault_injection/eks_inject_fault.py /workspace/scripts/fault_injection/eks_inject_fault.py
+
+CMD ["python", "/workspace/scripts/aiops_workflow.py"]
