@@ -2,11 +2,11 @@ name: CI — Build & Push to ECR (Tag Release)
 
 on:
   push:
-   branches:
+    branches:
       - main
       - feat/gitops
       - beyla
-   tags:
+    tags:
       - "v*"
   pull_request:
     branches: [main]
@@ -20,7 +20,7 @@ env:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
-  # 1. VALIDATE — Syntax gate
+  # 1. SONG SONG - Validate + Checkov + SonarQube + Trivy (Filesystem/Config)
   # ─────────────────────────────────────────────────────────────────────────────
   validate:
     name: Validate Python source
@@ -41,11 +41,11 @@ jobs:
         run: python -m compileall -q rca-api
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 2a. BUILD ONLY (Pull Request) — verify Dockerfiles without pushing to ECR
+  # 2a. BUILD ONLY (Pull Request)
   # ─────────────────────────────────────────────────────────────────────────────
   build-pr:
     name: Build check (Docker Compose)
-    needs: validate
+    needs: [validate, checkov, sonarqube, trivy-fs]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
@@ -60,24 +60,20 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
       - uses: docker/setup-buildx-action@v3
 
       - name: Validate Docker Compose
-        run: |
-          docker compose -f docker-compose.yml config --quiet
+        run: docker compose -f docker-compose.yml config --quiet
 
       - name: Build all microservices
-        run: |
-          docker compose -f docker-compose.yml build --parallel
-
+        run: docker compose -f docker-compose.yml build --parallel
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 2b. BUILD & PUSH (Tag Release) — Publish semver tag to ECR
+  # 2b. BUILD & PUSH (Tag Release)
   # ─────────────────────────────────────────────────────────────────────────────
   build-and-push:
     name: Build & push to ECR
-    needs: validate
+    needs: [validate, checkov, sonarqube, trivy-fs]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults:
@@ -116,15 +112,13 @@ jobs:
         env:
           IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: |
-          docker compose -f docker-compose.yml config --quiet
+        run: docker compose -f docker-compose.yml config --quiet
 
       - name: Build and push to ECR
         env:
           IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: |
-          docker compose -f docker-compose.yml build --parallel --push
+        run: docker compose -f docker-compose.yml build --parallel --push
 
       - name: Job summary
         run: |
@@ -135,7 +129,6 @@ jobs:
           ### ✅ Image Pushed to ECR
 
           **Release:** \`${TAG}\`
-
           **Registry:** \`${REGISTRY}\`
 
           | Service | Image |
@@ -151,16 +144,132 @@ jobs:
           | frontend | \`${REGISTRY}/frontend:${TAG}\` |
           | ad-service | \`${REGISTRY}/ad-service:${TAG}\` |
           | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
-
           EOF
 
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 2c. QUÉT IMAGE ECR SAU BUILD (Chạy matrix song song từng service)
+  # ─────────────────────────────────────────────────────────────────────────────
+  trivy-image:
+    name: Security — Trivy Image (${{ matrix.service }})
+    needs: build-and-push
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - email-service
+          - product-catalog-service
+          - recommendation-service
+          - shipping-service
+          - checkout-service
+          - payment-service
+          - currency-service
+          - cart-service
+          - frontend
+          - ad-service
+          - load-generator
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Scan ECR image with Trivy (JSON for summary)
+        id: trivy-json
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}:${{ needs.build-and-push.outputs.image_tag }}
+          format: json
+          output: trivy-image-${{ matrix.service }}.json
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+
+      - name: Summarize Trivy Image counts to Step Summary & Annotations
+        if: always()
+        shell: bash
+        env:
+          SERVICE_NAME: ${{ matrix.service }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          python3 - <<'EOF'
+          import json, os
+
+          svc = os.environ["SERVICE_NAME"]
+          tag = os.environ["IMAGE_TAG"]
+          reg = os.environ["REGISTRY"]
+          path = f"trivy-image-{svc}.json"
+
+          counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+          if os.path.exists(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              for res in data.get("Results", []):
+                  target = res.get("Target", svc)
+                  for bucket in ("Vulnerabilities", "Misconfigurations", "Secrets"):
+                      for item in res.get(bucket) or []:
+                          sev = (item.get("Severity") or "UNKNOWN").upper()
+                          counts[sev] = counts.get(sev, 0) + 1
+                          pkg = item.get("PkgName") or item.get("Target") or target
+                          vid = item.get("VulnerabilityID") or item.get("RuleID") or ""
+                          title = (item.get("Title") or "").replace("\n", " ")
+                          if sev == "CRITICAL":
+                              print(f"::error title=Trivy Image [{svc}]::{vid} ({pkg}) - {title}")
+                          elif sev == "HIGH":
+                              print(f"::warning title=Trivy Image [{svc}]::{vid} ({pkg}) - {title}")
+
+          total = sum(counts.values())
+          lines = [
+              f"### 🪼 Trivy Image Summary — `{svc}:{tag}`",
+              f"**Image:** `{reg}/{svc}:{tag}`",
+              "",
+              "| Severity | Count |",
+              "|---|---:|",
+          ]
+          for k in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]:
+              lines.append(f"| {k} | {counts.get(k, 0)} |")
+          lines.append(f"| **TOTAL** | **{total}** |")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n\n")
+          EOF
+
+      - name: Scan ECR image with Trivy (SARIF for Code Scanning)
+        if: always()
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}:${{ needs.build-and-push.outputs.image_tag }}
+          format: sarif
+          output: trivy-image-${{ matrix.service }}.sarif
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Upload Trivy Image SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-image-${{ matrix.service }}.sarif
+          category: trivy-image-${{ matrix.service }}
+        continue-on-error: true
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 3. GITHUB RELEASE — Create GitHub Release entry
+  # 3. GITHUB RELEASE
   # ─────────────────────────────────────────────────────────────────────────────
   release:
     name: Create GitHub Release
-    needs: build-and-push
+    needs: [build-and-push, trivy-image]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -209,4 +318,3 @@ jobs:
 
             ---
             *To deploy this release to EKS, trigger the **[CD — Approve & Promote](${{ github.server_url }}/${{ github.repository }}/actions/workflows/cd-approve.yml)** workflow.*
-
