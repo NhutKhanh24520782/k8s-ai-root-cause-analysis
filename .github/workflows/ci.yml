@@ -1,12 +1,11 @@
-name: CI — Build & Push to ECR (Tag Release)
+name: CI — DevSecOps, Selective Build & Push to ECR
 
 on:
   push:
-   branches:
+    branches:
       - main
       - feat/gitops
-      - beyla
-   tags:
+    tags:
       - "v*"
   pull_request:
     branches: [main]
@@ -14,16 +13,24 @@ on:
 permissions:
   contents: write
   id-token: write
+  security-events: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 env:
-  AWS_REGION: ${{ vars.AWS_REGION }}
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 1. VALIDATE — Syntax gate
-  # ─────────────────────────────────────────────────────────────────────────────
+  # ═════════════════════════════════════════════════════════════════════════════
+  # STAGE 1 (PARALLEL): VALIDATION, UNIT TESTS, SAST, IAC & FILESYSTEM SECURITY
+  # All 5 jobs below start at t = 0s simultaneously to minimize wall-clock time.
+  # ═════════════════════════════════════════════════════════════════════════════
+
+  # 1A. Python compile check + pytest suite + Kustomize manifest validation
   validate:
-    name: Validate Python source
+    name: Validate, Pytest & Kustomize
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -33,139 +40,425 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            rca-api/requirements.txt
+            rca-api/requirements-dev.txt
 
-      - name: Compile microservice source
-        run: python -m compileall -q microservices/services
+      - name: Compile Python sources
+        run: |
+          python -m compileall -q microservices/services
+          python -m compileall -q rca-api
+          python -m compileall -q ml/src
+          python -m compileall -q scripts
 
-      - name: Compile RCA API source
-        run: python -m compileall -q rca-api
+      - name: Install RCA API test dependencies & run pytest
+        run: |
+          pip install -r rca-api/requirements-dev.txt
+          python -m pytest rca-api/tests -v --junitxml=pytest-report.xml
 
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 2a. BUILD ONLY (Pull Request) — verify Dockerfiles without pushing to ECR
-  # ─────────────────────────────────────────────────────────────────────────────
-  build-pr:
-    name: Build check (Docker Compose)
-    needs: validate
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
+      - name: Validate Kustomize overlays (dev / staging / prod)
+        run: |
+          for env_dir in dev staging prod; do
+            kubectl kustomize "kubernetes/overlays/${env_dir}" > "/tmp/kustomize-${env_dir}.yaml"
+            echo "Validated kubernetes/overlays/${env_dir}"
+          done
+
+      - name: Validate Docker Compose syntax
         working-directory: ./microservices
+        env:
+          IMAGE_PREFIX: local
+          IMAGE_TAG: ${{ github.sha }}
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Upload pytest JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-junit-report
+          path: pytest-report.xml
+          if-no-files-found: ignore
+
+  # 1B. Checkov IaC Security Scan (Terraform + Kubernetes + Monitoring + Dockerfiles)
+  checkov:
+    name: Checkov — IaC Security Scan
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-
-    env:
-      IMAGE_PREFIX: local
-      IMAGE_TAG: ${{ github.sha }}
-
+      security-events: write
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
+      - name: Run Checkov on Terraform, Kubernetes & Dockerfiles
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,kubernetes,dockerfile
+          skip_path: microservices/services
+          quiet: true
+          # Set repository variable STRICT_SECURITY_GATE=true to enforce hard failure
+          soft_fail: ${{ vars.STRICT_SECURITY_GATE != 'true' }}
+          output_format: cli,sarif
+          output_file_path: console,checkov-results.sarif
 
-      - name: Validate Docker Compose
-        run: |
-          docker compose -f docker-compose.yml config --quiet
+      - name: Upload Checkov SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-iac-report
+          path: checkov-results.sarif
+          if-no-files-found: ignore
 
-      - name: Build all microservices
-        run: |
-          docker compose -f docker-compose.yml build --parallel
-
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 2b. BUILD & PUSH (Tag Release) — Publish semver tag to ECR
-  # ─────────────────────────────────────────────────────────────────────────────
-  build-and-push:
-    name: Build & push to ECR
-    needs: validate
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  # 1C. Trivy Filesystem Scan (Dependencies CVEs, Secrets & Misconfigurations)
+  trivy-fs:
+    name: Trivy — Filesystem & Secret Scan
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./microservices
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem vulnerability & secret scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret,misconfig"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "table"
+          exit-code: ${{ vars.STRICT_SECURITY_GATE == 'true' && '1' || '0' }}
+
+      - name: Export Trivy JSON report artifact
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "json"
+          output: "trivy-fs-report.json"
+          exit-code: "0"
+
+      - name: Upload Trivy filesystem report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-report
+          path: trivy-fs-report.json
+          if-no-files-found: ignore
+
+  # 1D. SonarQube / SonarCloud Static Analysis (SAST & Code Quality)
+  sonarqube:
+    name: SonarQube — Code Quality & SAST
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check SonarQube credentials
+        id: sonar-check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping SonarQube scan because secrets.SONAR_TOKEN is not configured."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run SonarQube / SonarCloud Scan
+        if: steps.sonar-check.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL || vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+
+  # 1E. Path-based Change Detection (+ ECR previous-tag verification on release tags)
+  detect-changes:
+    name: Detect Changed Services
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     outputs:
+      changed_matrix: ${{ steps.diff.outputs.changed_matrix }}
+      unchanged_repos: ${{ steps.diff.outputs.unchanged_repos }}
+      has_changed: ${{ steps.diff.outputs.has_changed }}
+      has_unchanged: ${{ steps.diff.outputs.has_unchanged }}
+      prev_tag: ${{ steps.diff.outputs.prev_tag }}
+      image_tag: ${{ steps.diff.outputs.image_tag }}
       registry: ${{ steps.login-ecr.outputs.registry }}
-      image_tag: ${{ steps.extract-tag.outputs.tag }}
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Extract semver tag
-        id: extract-tag
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Processing Tag Release: ${TAG}"
-
-      - name: Configure AWS credentials (OIDC)
+      - name: Configure AWS credentials (OIDC — tag releases only)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Log in to Amazon ECR
+      - name: Log in to Amazon ECR (tag releases only)
         id: login-ecr
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Compute changed vs. unchanged services
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          python3 - << 'EOF'
+          import json
+          import os
+          import subprocess
+
+          SERVICES = [
+              {
+                  "repo": "email-service",
+                  "context": "microservices/services/emailservice",
+                  "dockerfile": "microservices/services/emailservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/emailservice/"],
+              },
+              {
+                  "repo": "product-catalog-service",
+                  "context": "microservices/services/productcatalogservice",
+                  "dockerfile": "microservices/services/productcatalogservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/productcatalogservice/"],
+              },
+              {
+                  "repo": "recommendation-service",
+                  "context": "microservices/services/recommendationservice",
+                  "dockerfile": "microservices/services/recommendationservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/recommendationservice/"],
+              },
+              {
+                  "repo": "shopping-assistant-service",
+                  "context": "microservices/services/shoppingassistantservice",
+                  "dockerfile": "microservices/services/shoppingassistantservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/shoppingassistantservice/"],
+              },
+              {
+                  "repo": "shipping-service",
+                  "context": "microservices/services/shippingservice",
+                  "dockerfile": "microservices/services/shippingservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/shippingservice/"],
+              },
+              {
+                  "repo": "checkout-service",
+                  "context": "microservices/services/checkoutservice",
+                  "dockerfile": "microservices/services/checkoutservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/checkoutservice/"],
+              },
+              {
+                  "repo": "payment-service",
+                  "context": "microservices/services/paymentservice",
+                  "dockerfile": "microservices/services/paymentservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/paymentservice/"],
+              },
+              {
+                  "repo": "currency-service",
+                  "context": "microservices/services/currencyservice",
+                  "dockerfile": "microservices/services/currencyservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/currencyservice/"],
+              },
+              {
+                  "repo": "cart-service",
+                  "context": "microservices/services/cartservice/src",
+                  "dockerfile": "microservices/services/cartservice/src/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/cartservice/"],
+              },
+              {
+                  "repo": "frontend",
+                  "context": "microservices/services/frontend",
+                  "dockerfile": "microservices/services/frontend/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/frontend/"],
+              },
+              {
+                  "repo": "ad-service",
+                  "context": "microservices/services/adservice",
+                  "dockerfile": "microservices/services/adservice/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/adservice/"],
+              },
+              {
+                  "repo": "load-generator",
+                  "context": "microservices/services/loadgenerator",
+                  "dockerfile": "microservices/services/loadgenerator/Dockerfile",
+                  "platforms": "linux/amd64,linux/arm64",
+                  "paths": ["microservices/services/loadgenerator/"],
+              },
+              {
+                  "repo": "rca-api",
+                  "context": ".",
+                  "dockerfile": "rca-api/Dockerfile",
+                  "platforms": "linux/amd64",
+                  "paths": ["rca-api/", "ml/src/", "ml/models/xgboost/", ".dockerignore"],
+              },
+          ]
+
+          def git(*args: str) -> str:
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          def ecr_has_tag(repo: str, tag: str, region: str) -> bool:
+              if not tag:
+                  return False
+              res = subprocess.run(
+                  ["aws", "ecr", "describe-images", "--repository-name", repo,
+                   "--image-ids", f"imageTag={tag}", "--region", region],
+                  capture_output=True, text=True,
+              )
+              return res.returncode == 0
+
+          event = os.environ.get("EVENT_NAME", "")
+          ref = os.environ.get("GITHUB_REF", "")
+          region = os.environ.get("AWS_REGION", "ap-southeast-1")
+          is_tag = event == "push" and ref.startswith("refs/tags/v")
+          image_tag = ref[len("refs/tags/"):] if is_tag else ""
+          prev_tag = ""
+          rebuild_all = False
+          diff_files: list[str] = []
+
+          if is_tag:
+              tags = [t for t in git("tag", "--list", "v*", "--sort=-version:refname").splitlines() if t and t != image_tag]
+              # Pick the latest reachable ancestor tag if possible, else latest semver tag
+              for cand in tags:
+                  rc = subprocess.run(["git", "merge-base", "--is-ancestor", cand, "HEAD"]).returncode
+                  if rc == 0:
+                      prev_tag = cand
+                      break
+              if not prev_tag and tags:
+                  prev_tag = tags[0]
+              if prev_tag:
+                  diff_files = git("diff", "--name-only", prev_tag, "HEAD").splitlines()
+              else:
+                  rebuild_all = True
+          elif event == "pull_request":
+              base_ref = os.environ.get("BASE_REF", "main")
+              diff_files = git("diff", "--name-only", f"origin/{base_ref}...HEAD").splitlines()
+          else:
+              before = os.environ.get("BEFORE_SHA", "")
+              if before and set(before) != {"0"}:
+                  diff_files = git("diff", "--name-only", before, "HEAD").splitlines()
+              else:
+                  diff_files = git("diff", "--name-only", "HEAD~1", "HEAD").splitlines()
+
+          if "microservices/docker-compose.yml" in diff_files:
+              rebuild_all = True
+
+          changed: list[dict] = []
+          unchanged_repos: list[str] = []
+
+          for svc in SERVICES:
+              code_changed = rebuild_all or any(
+                  any(f == p.rstrip("/") or f.startswith(p) for p in svc["paths"])
+                  for f in diff_files
+              )
+              # On tag release, also build if previous tag does not exist in ECR yet
+              missing_prev_in_ecr = is_tag and (not prev_tag or not ecr_has_tag(svc["repo"], prev_tag, region))
+              entry = {k: svc[k] for k in ("repo", "context", "dockerfile", "platforms")}
+              if code_changed or missing_prev_in_ecr:
+                  reason = "code changed" if code_changed else f"missing {prev_tag} in ECR"
+                  print(f"[BUILD]  {svc['repo']} ({reason})")
+                  changed.append(entry)
+              else:
+                  print(f"[SKIP]   {svc['repo']} (unchanged since {prev_tag or 'base'})")
+                  unchanged_repos.append(svc["repo"])
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"changed_matrix={json.dumps(changed)}\n")
+              out.write(f"unchanged_repos={' '.join(unchanged_repos)}\n")
+              out.write(f"has_changed={'true' if changed else 'false'}\n")
+              out.write(f"has_unchanged={'true' if unchanged_repos else 'false'}\n")
+              out.write(f"prev_tag={prev_tag}\n")
+              out.write(f"image_tag={image_tag}\n")
+          EOF
+
+  # ═════════════════════════════════════════════════════════════════════════════
+  # STAGE 2A (PULL REQUEST — PARALLEL MATRIX): BUILD & TRIVY-SCAN CHANGED IMAGES
+  # Each modified service builds on its own runner in parallel with GHA cache.
+  # ═════════════════════════════════════════════════════════════════════════════
+  build-pr:
+    name: "PR Build & Trivy Scan (${{ matrix.service.repo }})"
+    needs: [validate, detect-changes]
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.has_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.detect-changes.outputs.changed_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Validate Docker Compose
-        env:
-          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: |
-          docker compose -f docker-compose.yml config --quiet
+      - name: Build ${{ matrix.service.repo }} (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: local/${{ matrix.service.repo }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service.repo }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.repo }}
 
-      - name: Build and push to ECR
-        env:
-          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: |
-          docker compose -f docker-compose.yml build --parallel --push
+      - name: Trivy Container Image Scan (${{ matrix.service.repo }})
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "image"
+          image-ref: "local/${{ matrix.service.repo }}:${{ github.sha }}"
+          scanners: "vuln"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "table"
+          exit-code: ${{ vars.STRICT_SECURITY_GATE == 'true' && '1' || '0' }}
 
-      - name: Job summary
-        run: |
-          TAG="${{ steps.extract-tag.outputs.tag }}"
-          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
-
-          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
-          ### ✅ Image Pushed to ECR
-
-          **Release:** \`${TAG}\`
-
-          **Registry:** \`${REGISTRY}\`
-
-          | Service | Image |
-          |---|---|
-          | email-service | \`${REGISTRY}/email-service:${TAG}\` |
-          | product-catalog-service | \`${REGISTRY}/product-catalog-service:${TAG}\` |
-          | recommendation-service | \`${REGISTRY}/recommendation-service:${TAG}\` |
-          | shipping-service | \`${REGISTRY}/shipping-service:${TAG}\` |
-          | checkout-service | \`${REGISTRY}/checkout-service:${TAG}\` |
-          | payment-service | \`${REGISTRY}/payment-service:${TAG}\` |
-          | currency-service | \`${REGISTRY}/currency-service:${TAG}\` |
-          | cart-service | \`${REGISTRY}/cart-service:${TAG}\` |
-          | frontend | \`${REGISTRY}/frontend:${TAG}\` |
-          | ad-service | \`${REGISTRY}/ad-service:${TAG}\` |
-          | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
-
-          EOF
-
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 3. GITHUB RELEASE — Create GitHub Release entry
-  # ─────────────────────────────────────────────────────────────────────────────
-  release:
-    name: Create GitHub Release
-    needs: build-and-push
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  # ═════════════════════════════════════════════════════════════════════════════
+  # STAGE 2B (TAG RELEASE — PARALLEL): SELECTIVE BUILD+PUSH & ECR MANIFEST RE-TAG
+  # `build-and-push` (matrix per changed service) and `retag-unchanged` run at
+  # the exact same time so unchanged services finish in seconds without rebuilds.
+  # ═════════════════════════════════════════════════════════════════════════════
+  build-and-push:
+    name: "Build, Scan & Push (${{ matrix.service.repo }})"
+    needs: [validate, detect-changes]
+    if: >-
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.detect-changes.outputs.has_changed == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.detect-changes.outputs.changed_matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -179,34 +472,144 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Extract tag
-        id: tag
-        run: echo "value=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
 
-      - name: Create GitHub Release
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build single-arch local image for Trivy scan (${{ matrix.service.repo }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: scan/${{ matrix.service.repo }}:${{ needs.detect-changes.outputs.image_tag }}
+          cache-from: type=gha,scope=${{ matrix.service.repo }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.repo }}
+
+      - name: Trivy Container Image Scan (${{ matrix.service.repo }})
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "image"
+          image-ref: "scan/${{ matrix.service.repo }}:${{ needs.detect-changes.outputs.image_tag }}"
+          scanners: "vuln"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "table"
+          exit-code: ${{ vars.STRICT_SECURITY_GATE == 'true' && '1' || '0' }}
+
+      - name: Build & push release image to ECR (${{ matrix.service.repo }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: ${{ matrix.service.platforms }}
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service.repo }}:${{ needs.detect-changes.outputs.image_tag }}
+          cache-from: type=gha,scope=${{ matrix.service.repo }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.repo }}
+
+  retag-unchanged:
+    name: Re-tag Unchanged Images in ECR
+    needs: [validate, detect-changes]
+    if: >-
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.detect-changes.outputs.has_unchanged == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Re-tag unchanged ECR manifests (${{ needs.detect-changes.outputs.prev_tag }} -> ${{ needs.detect-changes.outputs.image_tag }})
+        env:
+          PREV_TAG: ${{ needs.detect-changes.outputs.prev_tag }}
+          NEW_TAG: ${{ needs.detect-changes.outputs.image_tag }}
+          UNCHANGED_REPOS: ${{ needs.detect-changes.outputs.unchanged_repos }}
+        run: |
+          set -euo pipefail
+          for REPO in $UNCHANGED_REPOS; do
+            echo "Re-tagging ${REPO}:${PREV_TAG} -> ${REPO}:${NEW_TAG}..."
+            MANIFEST=$(aws ecr batch-get-image \
+              --repository-name "$REPO" \
+              --image-ids imageTag="$PREV_TAG" \
+              --region "$AWS_REGION" \
+              --query 'images[0].imageManifest' \
+              --output text)
+
+            if [ -z "$MANIFEST" ] || [ "$MANIFEST" = "None" ]; then
+              echo "::error::Could not fetch manifest for ${REPO}:${PREV_TAG}"
+              exit 1
+            fi
+
+            aws ecr put-image \
+              --repository-name "$REPO" \
+              --image-tag "$NEW_TAG" \
+              --image-manifest "$MANIFEST" \
+              --region "$AWS_REGION" >/dev/null 2>&1 || {
+              # Ignore ImageAlreadyExistsException if tag already points to the manifest
+              aws ecr describe-images \
+                --repository-name "$REPO" \
+                --image-ids imageTag="$NEW_TAG" \
+                --region "$AWS_REGION" >/dev/null
+            }
+            echo "✅ Re-tagged ${REPO}:${NEW_TAG} (reused digest from ${PREV_TAG})"
+          done
+
+  # ═════════════════════════════════════════════════════════════════════════════
+  # STAGE 3: GITHUB RELEASE
+  # Waits for both selective builds and ECR manifest re-tags (tolerates skipped
+  # branch when either 0 services changed or all 13 services changed).
+  # ═════════════════════════════════════════════════════════════════════════════
+  release:
+    name: Create GitHub Release
+    needs: [detect-changes, build-and-push, retag-unchanged]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.detect-changes.result == 'success' &&
+      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') &&
+      (needs.retag-unchanged.result == 'success' || needs.retag-unchanged.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create GitHub Release & Job Summary
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.value }}
-          name: "Release ${{ steps.tag.outputs.value }}"
+          tag_name: ${{ needs.detect-changes.outputs.image_tag }}
+          name: "Release ${{ needs.detect-changes.outputs.image_tag }}"
           generate_release_notes: true
           body: |
-            ## 🐳 Docker Images in ECR (`${{ steps.tag.outputs.value }}`)
+            ## 🐳 Docker Images in ECR (`${{ needs.detect-changes.outputs.image_tag }}`)
+
+            - **Previous Baseline Tag:** `${{ needs.detect-changes.outputs.prev_tag || 'initial build' }}`
+            - **Re-tagged Without Rebuild:** `${{ needs.detect-changes.outputs.unchanged_repos || 'none (full build)' }}`
 
             | Service | Image URI |
             |---------|-----------|
-            | ad-service | `${{ steps.login-ecr.outputs.registry }}/ad-service:${{ steps.tag.outputs.value }}` |
-            | cart-service | `${{ steps.login-ecr.outputs.registry }}/cart-service:${{ steps.tag.outputs.value }}` |
-            | checkout-service | `${{ steps.login-ecr.outputs.registry }}/checkout-service:${{ steps.tag.outputs.value }}` |
-            | currency-service | `${{ steps.login-ecr.outputs.registry }}/currency-service:${{ steps.tag.outputs.value }}` |
-            | email-service | `${{ steps.login-ecr.outputs.registry }}/email-service:${{ steps.tag.outputs.value }}` |
-            | frontend | `${{ steps.login-ecr.outputs.registry }}/frontend:${{ steps.tag.outputs.value }}` |
-            | load-generator | `${{ steps.login-ecr.outputs.registry }}/load-generator:${{ steps.tag.outputs.value }}` |
-            | payment-service | `${{ steps.login-ecr.outputs.registry }}/payment-service:${{ steps.tag.outputs.value }}` |
-            | product-catalog-service | `${{ steps.login-ecr.outputs.registry }}/product-catalog-service:${{ steps.tag.outputs.value }}` |
-            | recommendation-service | `${{ steps.login-ecr.outputs.registry }}/recommendation-service:${{ steps.tag.outputs.value }}` |
-            | shipping-service | `${{ steps.login-ecr.outputs.registry }}/shipping-service:${{ steps.tag.outputs.value }}` |
-            | rca-api | `${{ steps.login-ecr.outputs.registry }}/rca-api:${{ steps.tag.outputs.value }}` |
+            | ad-service | `${{ needs.detect-changes.outputs.registry }}/ad-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | cart-service | `${{ needs.detect-changes.outputs.registry }}/cart-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | checkout-service | `${{ needs.detect-changes.outputs.registry }}/checkout-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | currency-service | `${{ needs.detect-changes.outputs.registry }}/currency-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | email-service | `${{ needs.detect-changes.outputs.registry }}/email-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | frontend | `${{ needs.detect-changes.outputs.registry }}/frontend:${{ needs.detect-changes.outputs.image_tag }}` |
+            | load-generator | `${{ needs.detect-changes.outputs.registry }}/load-generator:${{ needs.detect-changes.outputs.image_tag }}` |
+            | payment-service | `${{ needs.detect-changes.outputs.registry }}/payment-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | product-catalog-service | `${{ needs.detect-changes.outputs.registry }}/product-catalog-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | recommendation-service | `${{ needs.detect-changes.outputs.registry }}/recommendation-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | shipping-service | `${{ needs.detect-changes.outputs.registry }}/shipping-service:${{ needs.detect-changes.outputs.image_tag }}` |
+            | rca-api | `${{ needs.detect-changes.outputs.registry }}/rca-api:${{ needs.detect-changes.outputs.image_tag }}` |
 
             ---
             *To deploy this release to EKS, trigger the **[CD — Approve & Promote](${{ github.server_url }}/${{ github.repository }}/actions/workflows/cd-approve.yml)** workflow.*
-

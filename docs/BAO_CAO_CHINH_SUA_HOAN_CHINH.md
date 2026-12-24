@@ -49,8 +49,8 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 #### 2. Thay thế Mục `1.3. Phạm vi và kiến trúc tổng thể` (Trang 6)
 > - **Hạ tầng Cloud:** AWS Region `ap-southeast-1` (trải trên 2 AZ `ap-southeast-1a` và `ap-southeast-1b`), Amazon EKS (mặc định Kubernetes `1.31` trong `variables.tf`, cấu hình triển khai thực tế `1.32` trong `terraform.tfvars.example`), Managed Node Group dùng EC2 `t3.medium` (mặc định `desired = 3, min = 1, max = 4`; cấu hình đầy đủ `desired = 6, min = 4, max = 8`) và **13 kho chứa image trên Amazon ECR**.
 > - **Ứng dụng mục tiêu:** Hệ thống thương mại điện tử **Online Boutique** gồm 11 microservices triển khai trên EKS (`frontend`, `checkout-service`, `product-catalog-service`, `cart-service`, `payment-service`, `currency-service`, `shipping-service`, `email-service`, `recommendation-service`, `ad-service`, `load-generator`) kết hợp `redis-cart` làm kho lưu giỏ hàng (riêng `shopping-assistant-service` có mã nguồn và ECR repository nhưng tắt trong Kustomize base vì phụ thuộc dịch vụ GCP bên ngoài).
-> - **Phân hệ Giám sát & AIOps RCA khép kín:** Hệ thống `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana, `kube-state-metrics`, `node-exporter`) phát hiện bất thường qua `PrometheusRule`, tự động kích hoạt webhook tới dịch vụ **FastAPI RCA API** (`rca-api`, triển khai trực tiếp trong namespace workload trên cổng `8000`). Dịch vụ `rca-api` truy vấn cửa sổ dữ liệu baseline và sự cố từ Prometheus, chạy mô hình **XGBoost** cùng bộ định vị `z-score` và gửi thẻ kết quả chẩn đoán (Slack Block Kit) về kênh vận hành.
-> - **Giới hạn phạm vi hiện tại:** Luồng tự động hóa cảnh báo → dự đoán RCA → Slack hiện được cấu hình định tuyến cho môi trường `dev` (`microservices-dev`); các microservices Online Boutique chưa gắn thêm exporter độ trễ mức ứng dụng (OpenTelemetry / eBPF) nên suy luận trực tiếp trên cụm EKS dựa trên chuỗi thời gian CPU, bộ nhớ (cAdvisor) và trạng thái sẵn sàng của Deployment (`kube-state-metrics`).
+> - **Phân hệ Giám sát eBPF & AIOps RCA khép kín:** Kết hợp **Grafana Beyla eBPF** (thu thập tự động HTTP/gRPC RED không sửa mã nguồn) với `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana, `kube-state-metrics`, `node-exporter`) và `ServiceMonitor` của `rca-api`. Khi `PrometheusRule` phát hiện sự cố, Alertmanager kích hoạt webhook tới **FastAPI RCA API** (`rca-api`, cổng `8000`), truy vấn cửa sổ baseline động và sự cố từ Prometheus, chạy mô hình **XGBoost** cùng bộ định vị `z-score` và gửi thẻ chẩn đoán Block Kit về Slack.
+> - **Quy trình DevSecOps CI/CD & Giới hạn phạm vi hiện tại:** Pipeline CI trên GitHub Actions thực thi song song 5 tác vụ kiểm tra (`Pytest & Kustomize`, `Checkov IaC`, `Trivy Filesystem`, `SonarQube SAST`, `Change Detection`) kết hợp build chọn lọc, quét `Trivy Image` và re-tag manifest trên ECR trước khi Argo CD đồng bộ. Luồng tự động hóa `Alertmanager → rca-api → Slack` hiện cấu hình định tuyến cho môi trường `dev` (`microservices-dev`).
 
 *(Lưu ý cho **Hình 1.1 - Trang 7**: Đổi ô đầu tiên từ `12 repositories` thành `13 repositories`; đổi ô `Tầng 4 - AIOps / RCA` thành `Fault injection · 43 features · XGBoost + Z-Score`; đổi ô góc phải dưới từ `RCA API (kế hoạch) ...` nét đứt thành ô nét liền `RCA API (FastAPI :8000) → Truy vấn Prometheus → Dự đoán & gửi Slack`).*
 
@@ -63,6 +63,13 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 - **Mục 2.2.3 (Trang 10 — mục Namespace & Secret):**
   - Bỏ cụm `ml-stack dành cho RCA API dự kiến`; sửa thành: *"Namespace: cô lập tài nguyên theo môi trường (`microservices-dev`, `microservices-staging`, `microservices-prod` — nơi chạy cả Online Boutique và `rca-api`) và theo chức năng (`monitoring`, `argocd`)."*
   - Bỏ câu nhắc `kubernetes/postgres/` vì thư mục legacy này đã xóa khỏi dự án.
+- **Mục 2.4.3 (Trang 12 — Các giai đoạn của CI/CD Pipeline):** Thay bằng 6 bước thực tế trong `.github/workflows/ci.yml` & `cd-approve.yml`:
+  > 1. **Parallel Quality & DevSecOps Gate (Stage 1 — 5 jobs song song):** Khởi chạy đồng thời kiểm tra cú pháp Python + `28` bài test `pytest` + validate Kustomize (`dev/staging/prod`), quét IaC bằng **Checkov** (Terraform, Kubernetes, Dockerfile), quét lỗ hổng thư viện/secret bằng **Trivy FS**, phân tích tĩnh **SonarQube SAST** và phát hiện dịch vụ thay đổi (`detect-changes` trên 13 services).
+  > 2. **PR Build & Image Scan (Pull Request):** Build song song các dịch vụ thay đổi (tận dụng GitHub Actions cache) và quét lỗ hổng image bằng **Trivy Container Scan** (`CRITICAL/HIGH`).
+  > 3. **Selective Build, Push & Instant Re-tag (Tag `v*`):** Xác thực AWS qua OIDC; chạy song song nhánh build đa kiến trúc + quét Trivy + đẩy ECR cho các dịch vụ có thay đổi và nhánh **re-tag manifest trực tiếp trên ECR** (không cần build lại) cho các dịch vụ không đổi.
+  > 4. **Release:** Tự động tạo GitHub Release kèm bảng tổng hợp 13 Image URI trên ECR.
+  > 5. **Approve & Promote (`cd-approve.yml`):** Phê duyệt thủ công qua `workflow_dispatch` + GitHub Environment, xác thực tag trên ECR rồi cập nhật `newTag` vào `kubernetes/overlays/<env>/kustomization.yaml` kèm `[skip ci]`.
+  > 6. **GitOps Sync:** Argo CD App-of-Apps phát hiện commit mới và đồng bộ về cụm EKS (`dev/staging` tự động, `prod` đồng bộ thủ công).
 - **Mục 2.5.6 (Trang 14 — dòng Alertmanager):** Thay toàn bộ ý Alertmanager bằng:
   > - **Alertmanager:** thành phần gom nhóm, khử trùng lặp và định tuyến cảnh báo của stack. Trong dự án, Alertmanager được cấu hình gắn Secret `slack-webhooks` để định tuyến cảnh báo hạ tầng (`category="infrastructure"`) về kênh Slack hạ tầng, đồng thời định tuyến kép (`continue: true`) các cảnh báo ứng dụng ở môi trường `dev` (`category="application", env="dev"`) vừa tới kênh Slack cảnh báo thô, vừa tới endpoint `POST /alertmanager` của dịch vụ `rca-api` để kích hoạt chẩn đoán nguyên nhân gốc tự động.
 
@@ -83,62 +90,66 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 >      - **Tập huấn luyện (Train):** Chỉ lấy từ hai hệ thống **Train Ticket (`RE1-TT`, `RE2-TT`)** và **Sock Shop (`RE1-SS`, `RE2-SS`)** với tổng cộng **430 ca sự cố (`459.158` dòng mẫu)**, cân bằng tỷ lệ `1:1` giữa giai đoạn bình thường trước khi tiêm lỗi (`229.579` mẫu lớp `0`) và giai đoạn sự cố sau khi tiêm lỗi (`229.579` mẫu lớp `1`).
 >      - **Tập kiểm thử độc lập (Test):** Lấy hoàn toàn từ hệ thống **Online Boutique (`RE1-OB`, `RE2-OB`)** — ứng dụng mục tiêu của đồ án nhưng **không xuất hiện trong tập huấn luyện** — gồm **215 ca sự cố (`386.940` dòng mẫu, cân bằng `1:1`)**, cùng kịch bản đánh giá lặp 10 lần độc lập (`1.584` mẫu/lần) để đo độ ổn định (Mean ± Std).
 > 2. **Dữ liệu telemetry thời gian thực trên cụm Amazon EKS (`ai-rca-dev-cluster`) — dùng để kiểm thử vận hành End-to-End:**
->    - Khi có cảnh báo thực tế trên cụm EKS, dịch vụ `rca-api` truy vấn trực tiếp Prometheus API (`/api/v1/query_range` với bước lấy mẫu `15s`) trên hai cửa sổ tách biệt: cửa sổ đường cơ sở khỏe mạnh `[startsAt - 30m, startsAt - 10m]` và cửa sổ sự cố `[startsAt - 3m, startsAt]`, kết hợp đồng thời dữ liệu container từ `cAdvisor` và dữ liệu trạng thái sẵn sàng từ `kube-state-metrics`. *(Bên cạnh đó, repository cũng cung cấp bộ công cụ `scripts/data_collection/` để thu thập hoặc sinh dữ liệu offline phục vụ thử nghiệm mở rộng).*
+>    - Khi có cảnh báo thực tế trên cụm EKS, dịch vụ `rca-api` truy vấn trực tiếp Prometheus API (`/api/v1/query_range`, bước lấy mẫu `15s`) trên cửa sổ đường cơ sở `[startsAt - 30m, startsAt - 10m]` và cửa sổ sự cố `[startsAt - 3m, startsAt]`, hợp nhất đồng thời HTTP/gRPC RED từ **Grafana Beyla eBPF**, CPU/RAM từ `cAdvisor` và trạng thái sẵn sàng từ `kube-state-metrics`.
 
 ---
 
 ### CHƯƠNG 3. THIẾT KẾ HỆ THỐNG
 
-#### 1. Cập nhật `Bảng 3.1`, `Bảng 3.2` và `Bảng 3.3` (Trang 16–18)
+#### 1. Cập nhật `Bảng 3.1`, `Bảng 3.2`, `Bảng 3.3`, `Mục 3.4` và `Bảng 3.5` (Trang 16–22)
 - **Bảng 3.1 (Trang 16):**
-  - Dòng *"Phân loại nguyên nhân gốc..."*: sửa thành `Pipeline ML (XGBoost 43 đặc trưng + Z-Score Localizer, RCAEval)`.
-  - Dòng *"Trả kết quả chẩn đoán cho người vận hành"*: bỏ chữ `(kế hoạch)`, sửa thành `Dịch vụ FastAPI RCA API (/predict, /alertmanager) và thông báo Slack Block Kit`.
-- **Bảng 3.2 (Trang 17 — dòng 4. AIOps / RCA):** Đổi cột Công nghệ thành `Python, XGBoost, FastAPI, pandas, scikit-learn, MLflow`.
-- **Bảng 3.3. Thiết kế namespace (Trang 18):** **Xóa dòng `ml-stack`** và cập nhật 3 dòng môi trường:
+  - Thêm dòng: *"Kiểm thử tự động & quét bảo mật DevSecOps"* → `Pytest, Checkov (IaC), Trivy (FS & Image), SonarQube (SAST)`.
+  - Dòng *"Giám sát tài nguyên..."*: sửa thành `Grafana Beyla eBPF, kube-prometheus-stack, PrometheusRule, Grafana`.
+  - Dòng *"Thu thập, làm sạch..."*: sửa thành `Mô-đun rcaeval_loader.py (chuẩn hóa RCAEval & cửa sổ động Prometheus)`.
+  - Dòng *"Phân loại nguyên nhân gốc..."*: sửa thành `Pipeline ML (XGBoost 43 đặc trưng + Z-Score Localizer), MLflow`.
+  - Dòng *"Trả kết quả chẩn đoán..."*: bỏ chữ `(kế hoạch)`, sửa thành `Dịch vụ FastAPI RCA API (/predict, /alertmanager) và thông báo Slack Block Kit`.
+- **Bảng 3.2 (Trang 17):**
+  - Dòng `2. GitOps CI/CD`: `GitHub Actions, Checkov, Trivy, SonarQube, Kustomize, Argo CD`.
+  - Dòng `3. Giám sát`: `Helm, Grafana Beyla (eBPF), Prometheus, Grafana, Alertmanager`.
+  - Dòng `4. AIOps / RCA`: `Python, XGBoost, FastAPI, pandas, scikit-learn, MLflow`.
+- **Mục 3.4 (Trang 19 — ý `1. Phát hành` ngay dưới Hình 3.2):** Sửa *"đẩy 11 image lên ECR"* thành: *"khi đẩy tag SemVer (`v*`), sau khi vượt qua cổng kiểm thử & bảo mật song song, CI build đa kiến trúc + quét Trivy cho các dịch vụ thay đổi và re-tag manifest cho các dịch vụ không đổi trên toàn bộ **13 ECR repositories** (gồm cả `rca-api`), sau đó tạo GitHub Release."*
+- **Bảng 3.6 ở Trang 22 (Mục 3.8):** Đổi số hiệu thành **`Bảng 3.5. Các biện pháp bảo mật trong thiết kế`** và bổ sung dòng: `DevSecOps trong CI | Chạy song song Checkov (IaC), Trivy (Filesystem/Secret & Container Image) và SonarQube (SAST) trước khi phát hành`.
+- **Bảng 3.3. Thiết kế namespace (Trang 18):** **Xóa dòng `ml-stack`** và cập nhật các dòng:
 
 | Namespace | Nội dung | Quản lý bởi |
 |---|---|---|
 | `microservices-dev` | Online Boutique (11 dịch vụ) + `redis-cart` + `rca-api` (1 replica mỗi dịch vụ) | Argo CD (tự động: `selfHeal` + `prune`) |
 | `microservices-staging` | Online Boutique + `rca-api` (2 replicas; riêng `redis-cart`: 1 replica) | Argo CD (tự động: `selfHeal` + `prune`) |
 | `microservices-prod` | Online Boutique + `rca-api` (2 replicas; riêng `redis-cart`: 1 replica) | Argo CD (đồng bộ thủ công) |
-| `monitoring` | Prometheus, Grafana, Alertmanager, `kube-state-metrics`, `node-exporter` | Helm (`kube-prometheus-stack` v96.3.0) |
+| `monitoring` | Prometheus, Grafana, Alertmanager, `kube-state-metrics`, `node-exporter`, **Grafana Beyla eBPF** (DaemonSet) | Helm (`kube-prometheus-stack` v96.3.0, `grafana/beyla` v1.16.22) |
 | `argocd` | Các thành phần điều phối GitOps của Argo CD (v3.6.6) | `kubectl apply` (manifest chính thức) |
 
 #### 2. Thay thế Mục `3.5. Thiết kế luồng giám sát và cảnh báo` (Trang 20)
 > **3.5. Thiết kế luồng giám sát và cảnh báo**
 >
-> Prometheus thu thập metrics mỗi `15s` (lưu trữ `7 ngày`) từ ba nguồn: `cAdvisor/kubelet` (CPU, RAM, băng thông mạng của từng container), `kube-state-metrics` (số bản sao sẵn sàng của Deployment, trạng thái Pod, số lần restart/OOMKilled) và `node-exporter` (tài nguyên máy chủ EC2). Dữ liệu được trực quan hóa trên Grafana qua hai dashboard dựng sẵn: `microservices-overview.json` (tổng quan sức khỏe microservices) và `rca-model-monitoring.json` (giám sát lưu lượng, độ trễ suy luận và phân bố dự đoán của `rca-api`).
+> Prometheus thu thập và đánh giá metrics mỗi `15s` (lưu trữ `7 ngày`) từ năm nguồn: **Grafana Beyla eBPF** (thu thập tự động độ trễ `p50`/`p90`, lưu lượng `req/s` và tỷ lệ lỗi HTTP/gRPC mà không sửa mã nguồn), `cAdvisor/kubelet` (CPU, RAM, mạng container), `kube-state-metrics` (số replica sẵn sàng, số lần restart/OOMKilled), `node-exporter` (tài nguyên node EC2) và `rca-api /metrics` (tự giám sát dịch vụ AI). Dữ liệu được trực quan hóa trên Grafana (PVC `10Gi` EBS `gp2`) qua hai dashboard: `microservices-overview.json` và `rca-model-monitoring.json`.
 >
-> Hệ thống cảnh báo được tách thành hai nhóm `PrometheusRule` trong thư mục `monitoring/prometheus-rules/dev/`:
-> - **`infra-rules.yaml` (`category: infrastructure`):** Giám sát bão hòa tài nguyên mức pod/container và lỗi vòng đời pod (`AIOpsPodCpuSaturation`, `AIOpsPodMemoryHigh`, `PodCrashLoopBackOff`, `PodHighRestartCount`, `PodOutOfMemory`), định tuyến về kênh Slack hạ tầng (`infrastructure-slack`).
-> - **`application-rules.yaml` (`category: application, env: dev`):** Gồm 3 luật cảnh báo bao phủ toàn bộ 11 dịch vụ Online Boutique và `redis-cart`, sử dụng hàm `label_replace` để trích xuất chính xác nhãn `service` từ tên Pod/Deployment: `AIOpsWorkloadCpuHigh` (> 0,15 CPU core trong 3 phút, duy trì 1 phút), `AIOpsWorkloadMemoryHigh` (> 180 MiB RAM, duy trì 1 phút) và `AIOpsDeploymentUnavailable` (0 replica sẵn sàng, duy trì 1 phút).
->
-> Khi một luật `category="application"` ở môi trường `dev` chuyển sang trạng thái `firing`, Alertmanager thực hiện định tuyến song song (`continue: true`): (1) gửi cảnh báo thô tới kênh `application-slack`, và (2) gọi HTTP `POST` tới `http://rca-api.microservices-dev.svc.cluster.local:8000/alertmanager` để kích hoạt tiến trình chẩn đoán AI nền và gửi báo cáo RCA chi tiết về Slack. *(Cập nhật **Hình 3.3**: chuyển toàn bộ các khối `Alertmanager`, `RCA API (FastAPI)` và `Slack Notification` sang **nét liền — đã hiện thực**, đổi tên file model thành `xgboost_rca_model.json`)*.
+> Tập luật cảnh báo (`PrometheusRule`) chia làm hai nhóm: `infra-rules.yaml` (5 luật sức khỏe Pod/tài nguyên gửi về `infrastructure-slack`) và `application-rules.yaml` (5 luật sự cố ứng dụng gắn nhãn `service` và `incident_type`: `AIOpsWorkloadCpuHigh`, `AIOpsWorkloadMemoryHigh`, `AIOpsDeploymentUnavailable`, `AIOpsServiceHighLatency` và `AIOpsServiceHighErrorRate`). Khi cảnh báo ứng dụng ở môi trường `dev` chuyển sang `firing`, Alertmanager định tuyến song song tới kênh `application-slack` và webhook `POST /alertmanager` của `rca-api` để suy luận và trả thẻ chẩn đoán Block Kit về Slack (Hình 3.3 — toàn bộ luồng đã hiện thực).
 
 #### 3. Thay thế Mục `3.6. Thiết kế luồng dữ liệu và mô hình RCA` (Trang 20–21)
 > **3.6. Thiết kế luồng dữ liệu và mô hình RCA**
 >
-> Kiến trúc AIOps tách biệt rõ pha huấn luyện ngoại tuyến và pha suy luận trực tuyến thông qua mô-đun tiền xử lý dùng chung `ml/src/rcaeval_loader.py`:
-> - **Pha huấn luyện chéo ngoại tuyến (Offline Cross-System Training):** Tải dữ liệu chuỗi thời gian thô từ `RCAEval` (`Train Ticket` và `Sock Shop`) → chuẩn hóa về 6 đại lượng chuẩn cho mỗi dịch vụ (`cpu`, `mem_mib`, `latency_ms`, `latency50_ms`, `load_rps`, `error_rate`) → tính trung bình và độ lệch chuẩn đường cơ sở (`baseline_stats`) strictly từ các mẫu trước thời điểm tiêm lỗi (`time < inject_time`) → tổng hợp **43 đặc trưng thống kê cấp cụm và cấp dịch vụ cửa ngõ (`frontend`)** trên cửa sổ trượt 10 mẫu (gồm `max`, `mean`, giá trị lớn thứ hai `second_*`, tỷ số `ratio`, mức tăng trưởng `growth` và số dịch vụ vượt ngưỡng `z > 3`) → huấn luyện mô hình `XGBClassifier` nhị phân và xuất bộ artifact chuẩn (`xgboost_rca_model.json`, `feature_names.json`, `label_encoder.json`, `manifest.json`).
-> - **Pha suy luận trực tuyến (Online Inference trong `rca-api`):** Khi nhận yêu cầu `POST /predict` hoặc webhook `POST /alertmanager`, dịch vụ chờ thêm tối đa `30s` sau mốc `startsAt` để Prometheus thu đủ mẫu, sau đó truy vấn hai cửa sổ thời gian thực của chính cụm EKS: `baseline_samples` (`[startsAt - 30m, startsAt - 10m]`) và `fault_samples` (`[startsAt - 3m, startsAt]`). Việc tính `baseline_stats` trực tiếp từ cửa sổ khỏe mạnh ngay trước sự cố của cùng cụm giúp triệt tiêu sự khác biệt quy mô phần cứng giữa cụm huấn luyện và cụm EKS thực tế. Từ hàng đặc trưng mới nhất, `XGBoostRCAPredictor` dự đoán nhãn `normal` / `fault` cùng độ tự tin, đồng thời `rank_anomalous_services` xếp hạng Top-3 dịch vụ có điểm bất thường dương $z = \frac{x - \mu_{\text{base}}}{\sigma_{\text{base}}}$ lớn nhất.
+> Luồng AIOps gồm hai pha tách biệt nhưng dùng chung bộ tiền xử lý `ml/src/rcaeval_loader.py` để đảm bảo đồng nhất đặc trưng:
+> - **Pha huấn luyện ngoại tuyến (Offline Cross-System):** Chuẩn hóa chuỗi thời gian của từng dịch vụ từ bộ dữ liệu `phamquiluan/RCAEval` về 6 đại lượng (`cpu`, `mem_mib`, `latency_ms`, `latency50_ms`, `load_rps`, `error_rate`) → tính đường cơ sở (μ, σ) từ giai đoạn trước tiêm lỗi (`time < inject_time`) → trích xuất **43 đặc trưng thống kê độc lập tên dịch vụ** trên cửa sổ trượt 10 mẫu → huấn luyện chéo mô hình **XGBoost nhị phân** (`0 = normal`, `1 = fault`) trên `Train Ticket + Sock Shop` (`459.158` mẫu), kiểm thử độc lập trên `Online Boutique` (`386.940` mẫu), theo dõi qua MLflow và xuất artifact `xgboost_rca_model.json`.
+> - **Pha suy luận trực tuyến (Online trong `rca-api`):** Khi nhận cảnh báo, dịch vụ khử trùng lặp (`TTL 600s`), chờ `startsAt + 30s` rồi truy vấn Prometheus trên hai cửa sổ của chính cụm EKS: **đường cơ sở động** `[startsAt - 30m, startsAt - 10m]` và **cửa sổ sự cố** `[startsAt - 3m, startsAt]`. Từ 43 đặc trưng vừa trích xuất, **XGBoost** dự đoán trạng thái `normal`/`fault` cùng độ tin cậy, kết hợp bộ xếp hạng **Z-Score** (`z = (x − μ_base) / σ_base`) định vị **Top-3 dịch vụ nghi ngờ gốc (`suspected_services`)** và chỉ số bất thường chính.
 >
-> Hợp đồng giao tiếp được định nghĩa chặt chẽ bằng Pydantic trong `rca-api/schemas.py` gồm: `MetricSample`, `PredictRequest` (`samples`, `baseline_samples`), `PredictResponse` (`predicted_label`, `confidence`, `fault_probability`, `suspected_services`, `timestamp`, `model_version`), `HealthCheckResponse` và `AlertmanagerPayload`.
+> Hợp đồng giữa hai pha được định nghĩa bằng Pydantic trong `rca-api/schemas.py` gồm `MetricSample`, `PredictRequest` (`samples`, `baseline_samples`), `PredictResponse`, `AlertmanagerPayload` và `HealthCheckResponse`, cho phép phát triển và kiểm thử độc lập giữa mô hình ML và dịch vụ FastAPI.
 
 #### 4. Bổ sung mới hoàn toàn Mục `3.7. Thiết kế các kịch bản sự cố mô phỏng` (Đang để trống ở Trang 21)
 > **3.7. Thiết kế các kịch bản sự cố mô phỏng**
 >
-> Do bộ ứng dụng Online Boutique gồm 11 microservices viết bằng 5 ngôn ngữ khác nhau (Go, Python, Node.js, Java, C# .NET) và mặc định không mở sẵn các cờ tiêm lỗi hay endpoint `/metrics` tầng ứng dụng, nhóm thiết kế cơ chế tiêm lỗi ở **tầng hạ tầng container và Pod của Kubernetes** (`scripts/fault_injection/eks_inject_fault.py` và trình điều phối kiểm thử đầu-cuối `run_aiops_e2e.py`). Thiết kế này cho phép gây lỗi có kiểm soát, đo kiểm được trên mọi dịch vụ mà không phải sửa mã nguồn ứng dụng, đồng thời đảm bảo khôi phục sạch về trạng thái ban đầu (`--restore`). Bảng 3.4 mô tả thiết kế 6 kịch bản kiểm thử chuẩn trên cụm EKS.
+> Do Online Boutique gồm 11 dịch vụ đa ngôn ngữ không mở sẵn cờ gây lỗi trong mã nguồn, nhóm thiết kế bộ tiêm lỗi không xâm lấn ở tầng container, Pod và mạng Linux (`eks_inject_fault.py`) cùng trình kiểm thử tự động khép kín (`run_aiops_e2e.py`). Năm sự cố vật lý được phân bổ lên 5 dịch vụ khác nhau để tránh nhiễu chéo, tự động hỗ trợ container distroless qua `kubectl debug` và tự khôi phục sạch (`--restore`) sau mỗi kịch bản (Bảng 3.4).
 >
-> *Bảng 3.4. Thiết kế các kịch bản sự cố và ánh xạ cảnh báo trên Online Boutique*
+> *Bảng 3.4. Thiết kế 6 kịch bản sự cố mô phỏng và ánh xạ cảnh báo trên EKS*
 >
-> | Kịch bản (`--fault`) | Dịch vụ mục tiêu mặc định | Cơ chế tác động trên Kubernetes | Luật cảnh báo Prometheus kích hoạt | Cơ chế khôi phục (`--restore`) |
+> | Kịch bản (`--fault`) | Dịch vụ mục tiêu | Cơ chế tiêm lỗi | Luật cảnh báo Prometheus | Khôi phục (`--restore`) |
 > |---|---|---|---|---|
-> | `normal` (`webhook`) | Toàn cụm (trạng thái khỏe mạnh) | Không tiêm lỗi vật lý; gửi payload kiểm thử chuẩn tới `/alertmanager` | `AIOpsHealthyBaseline` (kiểm tra chống báo động giả) | Không cần thay đổi workload |
-> | `cpu_stress` | `checkout-service` (hoặc `frontend`) | Thực thi tiến trình đốt CPU đa nhân bên trong container mục tiêu (hoặc ephemeral debug container với image distroless) | `AIOpsWorkloadCpuHigh` (`rate[3m] > 0.15` core, `for: 1m`) | Dừng tiến trình tiêm và `kubectl rollout restart` Deployment |
-> | `memory_leak` | `recommendation-service` | Cấp phát và giữ vùng đệm `+175 MiB` trên RAM (Python/Node/`awk`), vượt ngưỡng cảnh báo `180 MiB` nhưng dưới trần `limits.memory: 256Mi` để tránh bị OOMKill tức thời | `AIOpsWorkloadMemoryHigh` (`working_set > 180 MiB`, `for: 1m`) | Giải phóng pod qua `kubectl rollout restart` Deployment |
-> | `payment_failure` | `payment-service` | Tạm tắt `selfHeal` trên Argo CD (`ai-rca-root-app` & `microservices-dev`), sau đó hạ số bản sao `kubectl scale --replicas=0` gây gián đoạn hoàn toàn dịch vụ thanh toán | `AIOpsDeploymentUnavailable` (`replicas_available == 0`, `for: 1m`) | Scale về `replicas=1`, bật lại Argo CD `selfHeal` và chờ rollout hoàn tất |
-> | `db_slowness` | `redis-cart` | Gây bão hòa CPU trên Pod cơ sở dữ liệu giỏ hàng `redis-cart` (chạm trần `limits.cpu: 200m`), làm chậm các thao tác đọc/ghi giỏ hàng | `AIOpsWorkloadCpuHigh` (`rate[3m] > 0.15` core, `for: 1m`) | `kubectl rollout restart deployment/redis-cart` |
-> | `network_latency` | `frontend` | Đính kèm ephemeral container `nicolaka/netshoot` với quyền `NET_ADMIN`, áp dụng `tc qdisc replace dev eth0 root netem delay 2200ms` làm thời gian phản hồi vượt ngưỡng `readinessProbe` (`3s`) nhưng dưới `livenessProbe` (`5s`), khiến Pod chuyển sang `NotReady` | `AIOpsDeploymentUnavailable` (`replicas_available == 0`, `for: 1m`) | `kubectl rollout restart deployment/frontend` để tái tạo network namespace sạch |
+> | `normal` (`webhook`) | Toàn cụm (khỏe mạnh) | Gửi webhook chuẩn lên `/alertmanager`, không tiêm lỗi | `AIOpsHealthyBaseline` | Không thay đổi workload |
+> | `cpu_stress` | `ad-service` (`500m`) | Chạy 2 tiến trình đốt CPU liên tục trong `300s` | `AIOpsWorkloadCpuHigh` (`> 0,15` core, `1m`) | Dừng tiến trình & rollout restart |
+> | `memory_leak` | `recommendation-service` | Cấp phát và giữ `+175 MiB` RAM trong `240s` | `AIOpsWorkloadMemoryHigh` (`> 180 MiB`, `1m`) | Rollout restart giải phóng RAM |
+> | `payment_failure` | `payment-service` | Tạm tắt Argo CD `selfHeal`, scale `replicas = 0` | `AIOpsDeploymentUnavailable` / `HighErrorRate` | Scale `replicas = 1` & bật `selfHeal` |
+> | `db_slowness` | `redis-cart` (`200m`) | Gây bão hòa CPU trên Pod Redis trong `300s` | `AIOpsWorkloadCpuHigh` (`> 0,15` core, `1m`) | Rollout restart `redis-cart` |
+> | `network_latency` | `frontend` | Ephemeral `netshoot` (`NET_ADMIN`): `tc netem delay 2200ms` | `AIOpsServiceHighLatency` / `Unavailable` | Rollout restart tạo lại netns |
 
 *(Lưu ý đánh số lại bảng ở Mục 3.8 Trang 21 từ `Bảng 3.6` thành **`Bảng 3.5. Các biện pháp bảo mật trong thiết kế`**).*
 
@@ -153,7 +164,15 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
   - Dòng **Node group:** Cột *"Giá trị mặc định (`variables.tf`)"* sửa từ `desired 2, min 1, max 3` thành **`t3.medium; desired 3, min 1, max 4`** (ghi chú giữ nguyên: `tfvars.example dùng desired 6, min 4, max 8`).
   - Dòng **ECR:** Sửa từ `12 repositories, giữ 10 image` thành **`13 repositories, giữ 10 image`**; cột Ghi chú ghi: `11 dịch vụ Online Boutique + shopping-assistant-service + rca-api`.
 
-#### 2. Bổ sung mới hoàn toàn Mục `4.3.2. Áp dụng Prometheus Alert Rules và Dashboard Grafana` (Đang để trống ở Trang 24)
+#### 2. Cập nhật đoạn cuối `4.3.1` và bổ sung mới hoàn toàn Mục `4.3.2` (Trang 25)
+- **Đoạn cuối Mục `4.3.1` (Trang 25):** Xóa câu cũ *"danh sách additionalServiceMonitors được để trống..."* và thay bằng:
+  > Trong `kube-prometheus-stack-values.yaml`, trường `additionalServiceMonitors` được khai báo để thu thập tự động endpoint `:8000/metrics` của `rca-api` trên cả 3 namespace môi trường, đồng thời Alertmanager được cấu hình gắn Secret `slack-webhooks` để định tuyến cảnh báo hạ tầng và kích hoạt webhook `/alertmanager`. Để thu thập thêm chỉ số HTTP/gRPC RED mà không sửa mã nguồn các dịch vụ Online Boutique, nhóm cài đặt **Grafana Beyla eBPF** (`grafana/beyla` v1.16.22, image `v3.46.0`, giới hạn RAM `768Mi`, lọc Glob `k8s_namespace: "microservices-dev"`):
+  > ```bash
+  > helm repo add grafana https://grafana.github.io/helm-charts && helm repo update
+  > helm upgrade --install beyla grafana/beyla --namespace monitoring \
+  >   --version 1.16.22 --values monitoring/helm-values/beyla-values.yaml --wait
+  > ```
+- **Mục `4.3.2` (đang để trống ở Trang 25):**
 > **4.3.2. Cấu hình Slack Secrets, Prometheus Alert Rules và Dashboard Grafana**
 >
 > Trước khi cài đặt hoặc nâng cấp `kube-prometheus-stack` (phiên bản chart `96.3.0`), hệ thống khởi tạo hai Kubernetes Secret lưu trữ tách biệt các Slack Incoming Webhook URL (các tệp chứa URL thực được đặt ngoài repository để bảo mật):
@@ -194,7 +213,11 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
   kubectl apply -f argocd/apps/app-of-apps.yaml
   ```
 - **Bảng cấu hình 3 môi trường ở Trang 25:** Đánh số lại thành **`Bảng 4.2`**, Hình bên dưới thành **`Hình 4.1`**.
-- **Mục 4.4.2 (Trang 25 — Job `validate`):** Bổ sung rằng job `validate` kiểm tra cú pháp cho cả `microservices/services` **và `rca-api`** (`python -m compileall -q microservices/services` và `python -m compileall -q rca-api`).
+- **Mục 4.4.2 (Trang 26–27 — Quy trình CI trong `.github/workflows/ci.yml`):** Thay thế toàn bộ 4 gạch đầu dòng cũ (`52..55`) bằng kiến trúc DevSecOps song song hiện tại:
+  > 1. **Stage 1 — 5 Jobs kiểm thử & bảo mật chạy song song (`t = 0s`):** `validate` (compile Python toàn dự án, chạy `28` unit tests `pytest` cho `rca-api`, kiểm tra render Kustomize 3 môi trường và Docker Compose), `checkov` (quét IaC cho Terraform, Kubernetes, Dockerfile xuất SARIF), `trivy-fs` (quét CVE thư viện, secret và misconfig), `sonarqube` (phân tích tĩnh SAST theo `sonar-project.properties`) và `detect-changes` (so sánh Git diff trên 13 services và đối chiếu tag cũ trên ECR).
+  > 2. **Stage 2A — `build-pr` (Pull Request):** Build ma trận song song chỉ các dịch vụ có thay đổi kèm cache theo từng service và quét **Trivy Container Image Scan** (`CRITICAL,HIGH`), không đẩy lên ECR.
+  > 3. **Stage 2B — `build-and-push` & `retag-unchanged` chạy song song (khi đẩy tag `v*`):** Xác thực AWS bằng OIDC; các dịch vụ có thay đổi được build, quét Trivy Image và đẩy đa kiến trúc lên ECR, trong khi các dịch vụ không đổi được re-tag manifest trực tiếp trên ECR trong vài giây mà không phải build lại.
+  > 4. **Stage 3 — `release`:** Tự động tạo GitHub Release đính kèm bảng 13 Image URI trên ECR và liên kết sang workflow `cd-approve.yml`.
 
 #### 4. Thay thế toàn bộ Mục `4.5` (`4.5.1` → `4.5.4`, Trang 26–29) để khớp 100% với code hiện tại
 > **4.5. Triển khai mô phỏng sự cố, huấn luyện mô hình XGBoost RCA và dịch vụ FastAPI RCA API**
@@ -252,7 +275,7 @@ Tài liệu này đối chiếu toàn bộ 35 trang PDF **Báo cáo Đồ án M�
 > Dịch vụ `rca-api/` đóng gói mô hình `ml/models/xgboost/` trực tiếp vào Docker image (`rca-api/Dockerfile`, nền `python:3.12-slim`) và được bật chính thức trong `kubernetes/base/kustomization.yaml` cùng cả ba overlay `dev`, `staging`, `prod` trên cổng `8000`. Dịch vụ cung cấp 4 endpoint:
 > - `GET /health`: Trả về trạng thái hoạt động và phiên bản mô hình (`created_at_utc` từ `manifest.json`).
 > - `POST /predict`: Nhận `PredictRequest` (`samples` và `baseline_samples`), gọi `RCAInference.predict()` trả về `predicted_label` (`normal`/`fault`), `confidence`, `fault_probability` và Top-3 `suspected_services`.
-> - `POST /alertmanager`: Nhận webhook từ Alertmanager, lọc các cảnh báo `status == "firing"`, khử trùng lặp trong `600s` theo khóa `alertname/namespace/service`, sau đó khởi chạy tác vụ nền (`BackgroundTasks`): chờ `startsAt + 30s`, truy vấn Prometheus lấy chuỗi CPU (`container_cpu_usage_seconds_total`), Memory (`container_memory_working_set_bytes`) và tỷ lệ mất khả dụng Deployment (`1 - clamp_max(kube_deployment_status_replicas_available, 1)` → `<service>_error`), thực hiện suy luận và gửi thẻ thông báo Block Kit tới Slack qua `SLACK_WEBHOOK_URL`.
+> - `POST /alertmanager`: Nhận webhook từ Alertmanager, lọc các cảnh báo `status == "firing"`, khử trùng lặp trong `600s` theo khóa `alertname/namespace/service`, sau đó khởi chạy tác vụ nền (`BackgroundTasks`): chờ `startsAt + 30s`, truy vấn Prometheus hợp nhất 7 chuỗi chỉ số gồm CPU, Memory (cAdvisor), độ trễ `p90`/`p50`, lưu lượng `req/s`, tỷ lệ lỗi HTTP `5xx` & gRPC `!= "OK"` (**Grafana Beyla eBPF**) và tỷ lệ mất khả dụng Deployment (`kube-state-metrics`), điền mẫu khuyết *carry-forward*, thực hiện suy luận và gửi thẻ thông báo Block Kit tới Slack qua `SLACK_WEBHOOK_URL`.
 > - `GET /metrics`: Xuất các chỉ số Prometheus tự giám sát dịch vụ `rca-api`.
 
 ---

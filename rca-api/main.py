@@ -619,9 +619,23 @@ def _process_alertmanager_alert(
         fault_start = starts_at_ts - 180
 
         print(f"   [INFO] Collecting baseline metrics ({baseline_start}..{baseline_end})")
-        baseline_samples, metric_keys = _build_samples_from_prometheus(
-            prom_url, namespace, baseline_start, baseline_end
-        )
+        try:
+            baseline_samples, metric_keys = _build_samples_from_prometheus(
+                prom_url, namespace, baseline_start, baseline_end
+            )
+        except RuntimeError as exc:
+            if "No Prometheus samples found" not in str(exc):
+                raise
+            # Freshly booted Prometheus (<10m uptime): fall back to pre-fault window (10m..3m15s ago)
+            fallback_start = starts_at_ts - 600
+            fallback_end = fault_start - 15
+            print(
+                f"   [WARN] Baseline window {baseline_start}..{baseline_end} empty; "
+                f"falling back to {fallback_start}..{fallback_end}"
+            )
+            baseline_samples, metric_keys = _build_samples_from_prometheus(
+                prom_url, namespace, fallback_start, fallback_end
+            )
         print(f"   [OK] Collected {len(baseline_samples)} baseline samples")
 
         print(f"   [INFO] Collecting fault window metrics ({fault_start}..{fault_end})")
