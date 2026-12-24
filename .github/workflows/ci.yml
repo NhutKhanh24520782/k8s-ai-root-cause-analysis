@@ -216,37 +216,53 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - email-service
-          - product-catalog-service
-          - recommendation-service
-          - shipping-service
-          - checkout-service
-          - payment-service
-          - currency-service
-          - cart-service
-          - frontend
-          - ad-service
-          - load-generator
+        include:
+          - compose_svc: emailservice
+            image_repo: email-service
+          - compose_svc: productcatalogservice
+            image_repo: product-catalog-service
+          - compose_svc: recommendationservice
+            image_repo: recommendation-service
+          - compose_svc: shoppingassistantservice
+            image_repo: shopping-assistant-service
+          - compose_svc: shippingservice
+            image_repo: shipping-service
+          - compose_svc: checkoutservice
+            image_repo: checkout-service
+          - compose_svc: paymentservice
+            image_repo: payment-service
+          - compose_svc: currencyservice
+            image_repo: currency-service
+          - compose_svc: cartservice
+            image_repo: cart-service
+          - compose_svc: frontend
+            image_repo: frontend
+          - compose_svc: adservice
+            image_repo: ad-service
+          - compose_svc: loadgenerator
+            image_repo: load-generator
+          - compose_svc: rca-api
+            image_repo: rca-api
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
 
-      - name: Build local image
+      - name: Build local image (single-arch for Trivy)
         working-directory: ./microservices
         env:
           IMAGE_PREFIX: local
           IMAGE_TAG: ${{ github.sha }}
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
         run: |
           docker compose -f docker-compose.yml config --quiet
-          docker compose -f docker-compose.yml build ${{ matrix.service }}
+          docker compose -f docker-compose.yml build --load ${{ matrix.compose_svc }}
 
       - name: Scan local image with Trivy (JSON for summary)
         id: trivy-json
         continue-on-error: true
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: local/${{ matrix.service }}:${{ github.sha }}
+          image-ref: local/${{ matrix.image_repo }}:${{ github.sha }}
           format: json
           output: trivy-image-${{ matrix.service }}.json
           ignore-unfixed: true
