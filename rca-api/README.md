@@ -10,7 +10,7 @@ evaluated on Online Boutique (10 runs: accuracy 0.938 ± 0.006, F1 0.936).
 It reuses ML's inference code:
 
 | From ML | Used for |
-|---|---|
+| --- | --- |
 | `ml/models/xgboost/` | The exported model (`xgboost_rca_model.json`, `label_encoder.json`, `feature_names.json`, `manifest.json`) |
 | `ml/src/predict_xgboost.py` | `XGBoostRCAPredictor`: loads the model, predicts from the 43 features |
 | `ml/src/rcaeval_loader.py` | Raw metrics → baseline → 43 features, and ranking of anomalous services |
@@ -18,7 +18,7 @@ It reuses ML's inference code:
 ## Files
 
 | File | Purpose |
-|---|---|
+| --- | --- |
 | `main.py` | FastAPI app: the 3 endpoints below, loads the model once at startup |
 | `inference.py` | Turns a request into a prediction with ML's code (same steps as `predict_from_parquet`) |
 | `schemas.py` | Pydantic request/response models (the API contract) |
@@ -34,7 +34,7 @@ Kubernetes manifests: `kubernetes/base/rca-api/` (enabled in
 ## Endpoints
 
 | Method | Path | Returns |
-|---|---|---|
+| --- | --- | --- |
 | `GET` | `/health` | `{"status": "ok", "model_version": "2026-12-15T10:36:50.713639+00:00"}` |
 | `POST` | `/predict` | `normal` / `fault`, probabilities, top 3 suspected services |
 | `POST` | `/alertmanager` | Alertmanager webhook: queries Prometheus (`cpu`, `mem`, Beyla `latency`/`latency-50`/`load`/`error`), predicts in background, and posts Block Kit RCA card to Slack |
@@ -70,7 +70,7 @@ the request is a list of samples, not a single snapshot:
   services, plus the ingress service, which should be called `frontend`.
 
 | Metric | Unit |
-|---|---|
+| --- | --- |
 | `cpu` | % of one core (100 = one core) |
 | `mem` | bytes |
 | `latency`, `latency-50` | seconds (p90-ish tail and median) |
@@ -119,7 +119,7 @@ Used by `monitoring/grafana-dashboards/rca-model-monitoring.json`:
 ## Configuration
 
 | Env var | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `MODEL_DIR` | `<repo>/ml/models/xgboost` (same path under `/app` in the image) | Folder with the exported model files |
 | `ML_SRC_DIR` | `<repo>/ml/src` (`/app/ml/src` in the image) | Where `predict_xgboost.py` and `rcaeval_loader.py` are imported from |
 | `MODEL_VERSION` | `created_at_utc` of `MODEL_DIR/manifest.json` | Version string reported in `/health` and in each prediction |

@@ -16,7 +16,7 @@
 ## 2. Exported Prometheus Metric Families
 
 | Metric Family | Type | Unit | Description (`# HELP`) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `http_server_request_duration_seconds` | `histogram` (`_bucket`, `_sum`, `_count`) | **seconds** | `duration of HTTP service calls from the server side, in seconds` |
 | `rpc_server_call_duration_seconds` | `histogram` (`_bucket`, `_sum`, `_count`) | **seconds** | `duration of RPC service calls from the server side, in seconds` |
 | `rpc_client_call_duration_seconds` | `histogram` (`_bucket`, `_sum`, `_count`) | **seconds** | `duration of RPC service calls from the client side, in seconds` |
@@ -75,7 +75,7 @@ rpc_server_call_duration_seconds_count{error_type="",instance="6511ae740354:2245
 When Beyla runs in Kubernetes with `attributes.kubernetes.enable: true` and RBAC enabled (`monitoring/helm-values/beyla-values.yaml`):
 
 | Prometheus Label | Meaning | Important Note |
-|---|---|---|
+| --- | --- | --- |
 | `k8s_namespace_name` | Workload Pod's Kubernetes namespace (e.g. `"microservices-dev"`) | Filter workloads by **`k8s_namespace_name="microservices-dev"`**, **not** `namespace="microservices-dev"` (Prometheus sets `namespace="monitoring"` from the Beyla `ServiceMonitor`). |
 | `k8s_deployment_name` | Workload Pod's owning Kubernetes Deployment (e.g. `"frontend"`, `"payment-service"`, `"cart-service"`) | Always use `k8s_deployment_name` to group by Online Boutique Deployment name (`service_name` may default to binary/package names like `"server"` or `"grpc-currency-service"`). |
 | `k8s_pod_name` | Workload Pod name | Multiple replicas on the same or different nodes share `k8s_deployment_name` and are summed via `sum by (k8s_deployment_name, ...)`. |

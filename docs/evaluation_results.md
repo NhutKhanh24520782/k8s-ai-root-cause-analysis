@@ -10,6 +10,7 @@
 ## 1. Tổng quan thí nghiệm & Phương pháp luận
 
 Mục tiêu của mô hình là phân loại tự động 6 trạng thái hoạt động của hệ thống microservices trên Kubernetes:
+
 1. `normal`: Hoạt động bình thường.
 2. `cpu_stress`: Quá tải CPU tại `order-service`.
 3. `payment_failure`: Lỗi xử lý giao dịch HTTP 5xx tại `payment-service`.
@@ -18,7 +19,9 @@ Mục tiêu của mô hình là phân loại tự động 6 trạng thái hoạt
 6. `network_latency`: Nghẽn và trễ mạng liên dịch vụ tại `api-gateway`.
 
 ### Phương pháp phân tách chống rò rỉ dữ liệu (No Temporal Data Leakage)
+
 Dữ liệu chuỗi thời gian telemetry thường có tính tự tương quan cao giữa các snapshot liên tiếp. Để ngăn chặn hiện tượng mô hình học vẹt (overfitting) và đảm bảo tính tổng quát hóa trong thực tế:
+
 - **Group-based Split:** Dữ liệu gồm **900 mẫu** phân bố đều trên **36 chu kỳ thử nghiệm (`run_id`)** riêng biệt (6 runs/class $\times$ 25 mẫu/run).
 - Tập **Train** gồm 24 runs (600 mẫu); tập **Test** gồm 12 runs (300 mẫu).
 - Toàn bộ các điểm dữ liệu trong cùng một `run_id` chỉ nằm ở Train hoặc Test, không bao giờ bị xé lẻ.
@@ -28,7 +31,7 @@ Dữ liệu chuỗi thời gian telemetry thường có tính tự tương quan 
 ## 2. Bảng so sánh hiệu năng các mô hình (Model Benchmark)
 
 | Tiêu chí | Baseline (Rule-based Threshold) | Random Forest (MVP Classifier) | HistGradientBoosting (Advanced) | Mục tiêu đồ án (Target) |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | **Overall Accuracy** | 68.33% | **99.67%** | **100.00%** | $\ge 80.00\%$ |
 | **Top-2 Accuracy** | 68.33% | **100.00%** | **100.00%** | $\ge 90.00\%$ |
 | **Macro F1-Score** | 0.6158 | **0.9967** | **1.0000** | $\ge 0.7500$ (Đạt chuẩn MVP) |
@@ -83,6 +86,7 @@ Qua phân tích độ quan trọng của các đặc trưng trong Random Forest,
 ## 6. Lưu trữ thí nghiệm trên MLflow (Experiment Tracking)
 
 Tất cả các lần huấn luyện đều được theo dõi chặt chẽ trên **MLflow Tracking**:
+
 - **Experiment:** `rca-aiops-model`
 - **Các run ID đã lưu:**
   - `baseline-threshold-v1`: Đạt Macro F1 = 0.6158

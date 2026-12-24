@@ -7,7 +7,7 @@ changing application code, and is detected by cAdvisor / kube-state-metrics aler
 ## Files
 
 | File | Purpose |
-|---|---|
+| --- | --- |
 | `eks_inject_fault.py` | Low-level injector: `cpu_stress`, `memory_leak`, `service_down`, `network_latency`, `--restore` |
 | `run_aiops_e2e.py` | End-to-end test: inject → alert firing → rca-api predict → Slack → restore |
 | `verify_rca_on_eks.py` | Calls rca-api `/predict` directly on healthy vs. faulty windows (needs port-forwards) |
@@ -16,7 +16,7 @@ changing application code, and is detected by cAdvisor / kube-state-metrics aler
 ## Fault scenarios
 
 | Fault (`--fault`) | Default target | Injection | Alert | Slack RCA |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `cpu_stress` | `checkout-service` | CPU burn inside pod | `AIOpsWorkloadCpuHigh` (>0.15 core, 3m rate, 1m) | yes |
 | `memory_leak` | `recommendation-service` | Hold +175 MiB in pod | `AIOpsWorkloadMemoryHigh` (>180 MiB, 1m) | yes |
 | `payment_failure` | `payment-service` | Scale to 0 replicas | `AIOpsDeploymentUnavailable` (1m) | yes |

@@ -17,11 +17,14 @@ const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
 
 const charge = require('./charge');
+<<<<<<< HEAD
+=======
 const {
   maybeInjectCpuStress,
   maybeInjectMemoryLeak,
   recordCharge
 } = require('./metrics');
+>>>>>>> main
 
 const logger = require('./logger')
 
@@ -44,6 +47,11 @@ class HipsterShopServer {
    * @param {*} callback  fn(err, ChargeResponse)
    */
   static ChargeServiceHandler(call, callback) {
+<<<<<<< HEAD
+    try {
+      logger.info(`PaymentService#Charge invoked with request ${JSON.stringify(call.request)}`);
+      const response = charge(call.request);
+=======
     let succeeded = false;
     try {
       logger.info(`PaymentService#Charge invoked with request ${JSON.stringify(call.request)}`);
@@ -67,12 +75,16 @@ class HipsterShopServer {
 
       const response = charge(call.request);
       succeeded = true;
+>>>>>>> main
       callback(null, response);
     } catch (err) {
       console.warn(err);
       callback(err);
+<<<<<<< HEAD
+=======
     } finally {
       recordCharge(succeeded);
+>>>>>>> main
     }
   }
 

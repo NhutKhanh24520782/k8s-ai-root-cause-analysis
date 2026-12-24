@@ -46,7 +46,7 @@ ml/
     └── train_xgboost.py                    # Huấn luyện mô hình XGBoost và lưu artifact/metadata
 ```
 
----
+## Standardized Fault Labels
 
 ## 2. Luồng dữ liệu & luồng thực thi tổng thể
 
