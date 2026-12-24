@@ -301,89 +301,11 @@ jobs:
         run: docker compose -f docker-compose.yml build --parallel
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 2b. BUILD & PUSH (Tag Release)
-  # ─────────────────────────────────────────────────────────────────────────────
-  build-and-push:
-    name: Build & push to ECR
-    needs: [validate, checkov, trivy-fs]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./microservices
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      registry: ${{ steps.login-ecr.outputs.registry }}
-      image_tag: ${{ steps.extract-tag.outputs.tag }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Extract semver tag
-        id: extract-tag
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Processing Tag Release: ${TAG}"
-
-      - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Validate Docker Compose
-        env:
-          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: docker compose -f docker-compose.yml config --quiet
-
-      - name: Build and push to ECR
-        env:
-          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
-        run: docker compose -f docker-compose.yml build --parallel --push
-
-      - name: Job summary
-        run: |
-          TAG="${{ steps.extract-tag.outputs.tag }}"
-          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
-
-          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
-          ### ✅ Image Pushed to ECR
-
-          **Release:** \`${TAG}\`
-          **Registry:** \`${REGISTRY}\`
-
-          | Service | Image |
-          |---|---|
-          | email-service | \`${REGISTRY}/email-service:${TAG}\` |
-          | product-catalog-service | \`${REGISTRY}/product-catalog-service:${TAG}\` |
-          | recommendation-service | \`${REGISTRY}/recommendation-service:${TAG}\` |
-          | shipping-service | \`${REGISTRY}/shipping-service:${TAG}\` |
-          | checkout-service | \`${REGISTRY}/checkout-service:${TAG}\` |
-          | payment-service | \`${REGISTRY}/payment-service:${TAG}\` |
-          | currency-service | \`${REGISTRY}/currency-service:${TAG}\` |
-          | cart-service | \`${REGISTRY}/cart-service:${TAG}\` |
-          | frontend | \`${REGISTRY}/frontend:${TAG}\` |
-          | ad-service | \`${REGISTRY}/ad-service:${TAG}\` |
-          | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
-          EOF
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 2c. QUÉT IMAGE ECR SAU BUILD (Chạy matrix song song từng service)
+  # 2b. QUÉT IMAGE ECR SAU BUILD (Chạy matrix song song từng service)
   # ─────────────────────────────────────────────────────────────────────────────
   trivy-image:
     name: Security — Trivy Image (${{ matrix.service }})
-    needs: build-and-push
+    needs: build-pr
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -495,6 +417,88 @@ jobs:
           sarif_file: trivy-image-${{ matrix.service }}.sarif
           category: trivy-image-${{ matrix.service }}
         continue-on-error: true
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 2c. BUILD & PUSH (Tag Release)
+  # ─────────────────────────────────────────────────────────────────────────────
+  build-and-push:
+    name: Build & push to ECR
+    needs: [validate, checkov, trivy-fs, trivy-image]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./microservices
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      registry: ${{ steps.login-ecr.outputs.registry }}
+      image_tag: ${{ steps.extract-tag.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract semver tag
+        id: extract-tag
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Processing Tag Release: ${TAG}"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Validate Docker Compose
+        env:
+          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Build and push to ECR
+        env:
+          IMAGE_PREFIX: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.extract-tag.outputs.tag }}
+        run: docker compose -f docker-compose.yml build --parallel --push
+
+      - name: Job summary
+        run: |
+          TAG="${{ steps.extract-tag.outputs.tag }}"
+          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### ✅ Image Pushed to ECR
+
+          **Release:** \`${TAG}\`
+
+          **Registry:** \`${REGISTRY}\`
+
+          | Service | Image |
+          |---|---|
+          | email-service | \`${REGISTRY}/email-service:${TAG}\` |
+          | product-catalog-service | \`${REGISTRY}/product-catalog-service:${TAG}\` |
+          | recommendation-service | \`${REGISTRY}/recommendation-service:${TAG}\` |
+          | shipping-service | \`${REGISTRY}/shipping-service:${TAG}\` |
+          | checkout-service | \`${REGISTRY}/checkout-service:${TAG}\` |
+          | payment-service | \`${REGISTRY}/payment-service:${TAG}\` |
+          | currency-service | \`${REGISTRY}/currency-service:${TAG}\` |
+          | cart-service | \`${REGISTRY}/cart-service:${TAG}\` |
+          | frontend | \`${REGISTRY}/frontend:${TAG}\` |
+          | ad-service | \`${REGISTRY}/ad-service:${TAG}\` |
+          | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
+
+          EOF
+
+  
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 3. GITHUB RELEASE
