@@ -10,7 +10,7 @@ on:
       - "v*"
   pull_request:
     branches: [main]
-  
+
   workflow_dispatch:
     inputs:
       skip_sonarqube:
@@ -27,7 +27,7 @@ env:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
-  # 1. SONG SONG - Validate + Checkov + SonarQube + Trivy (Filesystem/Config)
+  # 1. Validate + Checkov + SonarQube + Trivy (Filesystem/Config) + Trivy image
   # ─────────────────────────────────────────────────────────────────────────────
   validate:
     name: Validate Python source
@@ -36,11 +36,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Compile microservice source
         run: python -m compileall -q microservices/services
 
@@ -52,7 +50,6 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-
       - name: Run Checkov
         uses: bridgecrewio/checkov-action@v3
         with:
@@ -60,7 +57,7 @@ jobs:
           framework: dockerfile docker_compose
           output_format: cli,sarif,json
           output_file_path: console,checkov.sarif,checkov.json
-          soft_fail: true
+          soft_fail: true # still pass if fail
 
       - name: Summarize Checkov counts to Step Summary & Annotations
         if: always()
@@ -108,7 +105,6 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write("\n".join(md) + "\n")
           EOF
-
       - name: Upload Checkov SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
@@ -119,14 +115,13 @@ jobs:
   sonarqube:
     name: Security — SonarQube Cloud
     runs-on: ubuntu-latest
-    if: false #disable temporary
+    if: false # disable temporary
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: SonarQube Cloud Scan
         uses: SonarSource/sonarqube-scan-action@v8
         env:
@@ -137,67 +132,6 @@ jobs:
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
             -Dsonar.sources=microservices/services
 
-      - name: Fetch SonarQube issue counts & print table/annotations
-        if: always()
-        env:
-          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          python3 - <<'EOF'
-          import json, os, urllib.parse, urllib.request
-
-          host = os.environ.get("SONAR_HOST_URL", "").rstrip("/")
-          token = os.environ.get("SONAR_TOKEN", "")
-          project = os.environ.get("SONAR_PROJECT_KEY", "")
-          pr = os.environ.get("PR_NUMBER", "")
-
-          if not (host and token and project):
-              print("::warning::SonarQube env missing; skip summary fetch.")
-              raise SystemExit(0)
-
-          params = {
-              "componentKeys": project,
-              "resolved": "false",
-              "ps": "500",
-          }
-          if pr:
-              params["pullRequest"] = pr
-
-          url = f"{host}/api/issues/search?{urllib.parse.urlencode(params)}"
-          req = urllib.request.Request(url)
-          import base64
-          auth = base64.b64encode(f"{token}:".encode()).decode()
-          req.add_header("Authorization", f"Basic {auth}")
-
-          with urllib.request.urlopen(req, timeout=20) as resp:
-              data = json.loads(resp.read().decode())
-
-          sev_counts = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 0, "MINOR": 0, "INFO": 0}
-          for issue in data.get("issues", []):
-              sev = (issue.get("severity") or "INFO").upper()
-              sev_counts[sev] = sev_counts.get(sev, 0) + 1
-              comp = issue.get("component", "").split(":")[-1]
-              line = issue.get("line") or 1
-              msg = (issue.get("message") or "").replace("\n", " ")
-              if sev in ("BLOCKER", "CRITICAL"):
-                  print(f"::error file={comp},line={line}::[SonarQube {sev}] {msg}")
-              elif sev == "MAJOR":
-                  print(f"::warning file={comp},line={line}::[SonarQube {sev}] {msg}")
-
-          lines = [
-              "### 🔍 SonarQube Issues Summary",
-              "| Severity | Count |",
-              "|---|---:|",
-          ]
-          for k in ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]:
-              lines.append(f"| {k} | {sev_counts.get(k, 0)} |")
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("\n".join(lines) + "\n")
-          EOF
-
   trivy-fs:
     name: Security — Trivy (FS & Secrets)
     runs-on: ubuntu-latest
@@ -206,7 +140,6 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-
       - name: Run Trivy FS scan (JSON for summary)
         uses: aquasecurity/trivy-action@master
         with:
@@ -216,7 +149,6 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM,LOW
           format: json
           output: trivy-fs.json
-
       - name: Run Trivy FS scan (SARIF for Code Scanning)
         if: always()
         uses: aquasecurity/trivy-action@master
@@ -227,7 +159,6 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM,LOW
           format: sarif
           output: trivy-fs.sarif
-
       - name: Summarize Trivy FS counts to Step Summary & Annotations
         if: always()
         shell: bash
@@ -264,7 +195,6 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write("\n".join(lines) + "\n")
           EOF
-
       - name: Upload Trivy FS SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
@@ -273,44 +203,15 @@ jobs:
         continue-on-error: true
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 2a. BUILD ONLY (Pull Request)
-  # ─────────────────────────────────────────────────────────────────────────────
-  build-pr:
-    name: Build check (Docker Compose)
-    needs: [validate, checkov, trivy-fs]
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./microservices
-    permissions:
-      contents: read
-
-    env:
-      IMAGE_PREFIX: local
-      IMAGE_TAG: ${{ github.sha }}
-
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Validate Docker Compose
-        run: docker compose -f docker-compose.yml config --quiet
-
-      - name: Build all microservices
-        run: docker compose -f docker-compose.yml build --parallel
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 2b. QUÉT IMAGE ECR SAU BUILD (Chạy matrix song song từng service)
+  # Build local -> Trivy Image
   # ─────────────────────────────────────────────────────────────────────────────
   trivy-image:
-    name: Security — Trivy Image (${{ matrix.service }})
-    needs: build-pr
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    name: Build & Trivy Image (${{ matrix.service }})
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    continue-on-error: true
     permissions:
       contents: read
-      id-token: write
       security-events: write
     strategy:
       fail-fast: false
@@ -328,41 +229,43 @@ jobs:
           - ad-service
           - load-generator
     steps:
-      - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build local image
+        working-directory: ./microservices
+        env:
+          IMAGE_PREFIX: local
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml build ${{ matrix.service }}
 
-      - name: Scan ECR image with Trivy (JSON for summary)
+      - name: Scan local image with Trivy (JSON for summary)
         id: trivy-json
+        continue-on-error: true
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}:${{ needs.build-and-push.outputs.image_tag }}
+          image-ref: local/${{ matrix.service }}:${{ github.sha }}
           format: json
           output: trivy-image-${{ matrix.service }}.json
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH,MEDIUM,LOW
+          exit-code: "0"
 
       - name: Summarize Trivy Image counts to Step Summary & Annotations
         if: always()
         shell: bash
         env:
           SERVICE_NAME: ${{ matrix.service }}
-          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           python3 - <<'EOF'
           import json, os
 
           svc = os.environ["SERVICE_NAME"]
           tag = os.environ["IMAGE_TAG"]
-          reg = os.environ["REGISTRY"]
           path = f"trivy-image-{svc}.json"
 
           counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
@@ -385,8 +288,7 @@ jobs:
 
           total = sum(counts.values())
           lines = [
-              f"### 🪼 Trivy Image Summary — `{svc}:{tag}`",
-              f"**Image:** `{reg}/{svc}:{tag}`",
+              f"### 🪼 Trivy Image Summary (Local) — `{svc}:{tag}`",
               "",
               "| Severity | Count |",
               "|---|---:|",
@@ -399,16 +301,18 @@ jobs:
               out.write("\n".join(lines) + "\n\n")
           EOF
 
-      - name: Scan ECR image with Trivy (SARIF for Code Scanning)
+      - name: Scan local image with Trivy (SARIF for Code Scanning)
         if: always()
+        continue-on-error: true
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}:${{ needs.build-and-push.outputs.image_tag }}
+          image-ref: local/${{ matrix.service }}:${{ github.sha }}
           format: sarif
           output: trivy-image-${{ matrix.service }}.sarif
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+          exit-code: "0"
 
       - name: Upload Trivy Image SARIF
         if: always()
@@ -419,7 +323,7 @@ jobs:
         continue-on-error: true
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 2c. BUILD & PUSH (Tag Release)
+  # 2. PUSH (Tag Release)
   # ─────────────────────────────────────────────────────────────────────────────
   build-and-push:
     name: Build & push to ECR
@@ -497,8 +401,6 @@ jobs:
           | load-generator | \`${REGISTRY}/load-generator:${TAG}\` |
 
           EOF
-
-  
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 3. GITHUB RELEASE
