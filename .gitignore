@@ -9,9 +9,8 @@
 *.tfstate
 *.tfstate.*
 *.tfstate.backup
-# Allow the bootstrap local state to be committed (it contains no secrets)
-# Teammates need it to know bootstrap was already run
-!terraform/bootstrap/terraform.tfstate
+# Never commit Terraform state (including terraform/bootstrap) — it exposes
+# AWS account IDs, ARNs and resource metadata. Keep it locally or in S3.
 crash.log
 crash.*.log
 # Sensitive variable files — use .tfvars.example instead
@@ -28,6 +27,8 @@ override.tf.json
 
 # Terraform plan output files
 *.tfplan
+tfplan
+**/tfplan
 
 # -----------------------------------------------------------------------------
 # Environment and secrets

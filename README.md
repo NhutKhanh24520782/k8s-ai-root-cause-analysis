@@ -6,6 +6,12 @@ A reference AIOps system that uses Kubernetes telemetry to detect anomalies, col
 
 - [Key Features](#key-features)
 - [Architecture](#architecture)
+  - [System Overview](#1-system-overview)
+  - [CI/CD & GitOps Pipeline](#2-cicd--gitops-pipeline)
+  - [AIOps Root Cause Analysis Flow](#3-aiops-root-cause-analysis-flow)
+  - [Online Boutique Service Topology](#4-online-boutique-service-topology)
+  - [rca-api Inference Pipeline](#5-rca-api-inference-pipeline)
+  - [Fault Injection & E2E Test Flow](#6-fault-injection--e2e-test-flow)
 - [Repository Structure](#repository-structure)
 - [Prerequisites](#prerequisites)
 - [Infrastructure Deployment](#infrastructure-deployment)
@@ -27,62 +33,164 @@ A reference AIOps system that uses Kubernetes telemetry to detect anomalies, col
 - Controlled fault injection: CPU stress, memory leak, database slowness, payment failure, and network latency.
 - Telemetry collection and dataset generation with `run_id` grouping to prevent time-series data leakage.
 - Feature engineering and model training with scikit-learn and MLflow.
-- Six-class root cause classification:
+- Six-class root cause classification (offline ML pipeline):
   `normal`, `cpu_stress`, `payment_failure`, `db_slowness`, `memory_leak`, `network_latency`.
+- Online `rca-api`: RCAEval-trained XGBoost binary fault detection + Z-score Top-3 root-cause service localization, triggered by Alertmanager and delivered to Slack.
+- Zero-code HTTP/gRPC RED telemetry (rate, errors, p50/p90 latency) via **Grafana Beyla eBPF** — no application code changes.
 - Multi-environment configuration (`dev`, `staging`, `prod`) using Kustomize.
-- GitOps CI/CD: GitHub Actions for building/pushing images and ArgoCD for manifest synchronization.
+- GitOps CI/CD: GitHub Actions (parallel Validate / Checkov / Trivy / SonarQube, Trivy image matrix, OIDC push to ECR) and Argo CD (auto-sync dev/staging, manual prod).
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    DEV[Developer] -->|Push SemVer tag| GH[GitHub Repository]
-    GH -->|Tag-triggered workflow| CI[GitHub Actions CI]
-    CI -->|Build & push| ECR[Amazon ECR]
-    DEV -->|Manual approve| CD[GitHub Actions Promotion]
-    CD -->|Update Kustomize overlay| GH
-    GH -->|Desired state| ARGO[ArgoCD]
+### 1. System Overview
 
-    subgraph AWS["AWS / Amazon EKS"]
-        ARGO --> MS[Microservices]
-        MS --> LOAD[Load Generator]
-        LOAD --> FE[Frontend :8080]
-        FE --> CATALOG[Product Catalog]
-        FE --> CART[Cart Service]
-        FE --> REC[Recommendation]
-        FE --> AD[Ad Service]
-        FE --> CURR[Currency]
-        FE --> SHIP[Shipping]
-        FE --> CHECKOUT[Checkout Service]
-        CART --> REDIS[(redis-cart)]
-        CHECKOUT --> PAYMENT[Payment Service]
-        CHECKOUT --> EMAIL[Email Service]
-        CHECKOUT --> CURR
-        CHECKOUT --> SHIP
-        CHECKOUT --> CART
-        CHECKOUT --> CATALOG
-        MS --> PROM[Prometheus]
-        PROM --> GRAFANA[Grafana]
-        PROM -->|PrometheusRule| AM[Alertmanager]
-        AM -->|POST /alertmanager| RCA[RCA API :8000]
-        RCA -->|Query baseline & fault windows| PROM
-        RCA -->|XGBoost + Z-Score Localizer| SLACK[Slack RCA Card]
-        AM -->|Raw alert| SLACK
-        PROM --> COLLECT[Metric Collector]
-        COLLECT --> DATA[Training Dataset]
-        DATA --> ML[ML Pipeline]
-        ML -.->|Baked model| RCA
-    end
-```
+End-to-end view: code → CI security checks → ECR → manual approval → Kustomize manifest → Argo CD → Amazon EKS (provisioned by Terraform) → Beyla/Prometheus telemetry → Alertmanager → `rca-api` (XGBoost + Z-score) → Slack.
+
+![System overview](docs/images/system-overview.png)
 
 Main operational flow:
 
-1. Terraform provisions the VPC, EKS cluster, managed node group, ECR repositories, and IAM roles.
-2. GitHub Actions builds and pushes container images tagged with SemVer.
-3. The promotion workflow verifies that the target tag exists in ECR and updates the Kustomize overlay manifest.
-4. ArgoCD detects the Git commit and synchronizes workloads to Amazon EKS.
-5. Prometheus collects metrics while fault injection generates labeled incident runs.
-6. The ML pipeline predicts the root cause from observability snapshots.
+1. **Terraform** provisions the VPC, EKS cluster, managed node group, ECR repositories, IAM roles and GitHub OIDC.
+2. **GitHub Actions** runs parallel quality/security checks, scans all 13 images with Trivy, and on a `v*` tag builds and pushes SemVer-tagged images to **Amazon ECR** via OIDC.
+3. The **CD — Approve & Promote** workflow (manual approval) verifies the tag exists in ECR and updates `newTag` in the Kustomize overlay.
+4. **Argo CD** detects the Git commit and syncs `dev`/`staging` automatically; `prod` requires a manual Sync.
+5. **Grafana Beyla (eBPF)**, cAdvisor and kube-state-metrics feed **Prometheus**; `PrometheusRule`s fire alerts to **Alertmanager**.
+6. Alertmanager POSTs the alert to **`rca-api`**, which queries baseline/fault windows, runs the XGBoost detector + Z-score localizer and posts an RCA card to **Slack**.
+
+### 2. CI/CD & GitOps Pipeline
+
+![CI/CD and GitOps pipeline](docs/images/cicd-gitops-pipeline.png)
+
+```mermaid
+flowchart LR
+    DEV[Developer] -->|push / PR / tag v*| GH[GitHub repo]
+    GH -->|trigger| GA[GitHub Actions]
+
+    subgraph S1["Stage 1 - parallel checks"]
+        V[Validate Python]
+        CK["Checkov (soft fail)"]
+        TF[Trivy FS]
+        SQ["SonarQube (not a gate)"]
+    end
+
+    subgraph S2["Stage 1 - Trivy image matrix (13 services)"]
+        BL[Build local image] --> TI[Trivy image scan]
+    end
+
+    GA --> V & CK & TF & SQ
+    GA -->|PR / tag v*| BL
+    V & CK & TF & TI -->|needs| BP["Build & push all (tag v* only)"]
+    BP -->|push via OIDC| ECR[(Amazon ECR)]
+    BP --> REL[GitHub Release]
+    REL -.->|MANUAL approve| CD["cd-approve.yml: set newTag + commit"]
+    CD --> GIT[Kustomize overlays in Git]
+    GIT -->|watch| ARGO[Argo CD]
+    ARGO -->|auto-sync| DEVNS[microservices-dev]
+    ARGO -->|auto-sync| STG[microservices-staging]
+    ARGO -.->|MANUAL Sync in UI| PROD[microservices-prod]
+    ECR -.->|kubelet pull| DEVNS & STG & PROD
+```
+
+### 3. AIOps Root Cause Analysis Flow
+
+![AIOps RCA flow](docs/images/aiops-rca-flow.png)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant APP as Online Boutique + redis-cart
+    participant TEL as Beyla eBPF / cAdvisor / kube-state-metrics
+    participant PROM as Prometheus (15s scrape)
+    participant AM as Alertmanager
+    participant RCA as rca-api (FastAPI)
+    participant SL as Slack
+    participant SRE as Developer / SRE
+
+    APP->>TEL: HTTP/gRPC traffic, CPU, memory, replicas
+    TEL->>PROM: /metrics (ServiceMonitor)
+    PROM->>PROM: Evaluate PrometheusRule (CPU, Mem, Down, Latency, ErrorRate)
+    PROM->>AM: Alert firing (category=application, env=dev)
+    AM-->>SL: Raw alert (infra/app channel)
+    AM->>RCA: POST /alertmanager (webhook)
+    RCA->>RCA: Dedup alertname/namespace/service (10m), wait 30s
+    RCA->>PROM: query_range baseline [T-30m, T-10m] + fault window [T-3m, T]
+    PROM-->>RCA: cpu, mem, latency p90/p50, load, error per Deployment
+    RCA->>RCA: Build 43 features, XGBoost fault probability, Z-score Top-3
+    RCA->>SL: RCA card (label, confidence, suspected services)
+    SL-->>SRE: Notify
+```
+
+### 4. Online Boutique Service Topology
+
+Workloads in `microservices-<env>` (gRPC between services, HTTP on `frontend`). `load-generator` (Locust, `USERS=25`) generates continuous background traffic.
+
+```mermaid
+flowchart LR
+    LOAD[load-generator] -->|HTTP| FE[frontend :8080]
+    FE --> CATALOG[product-catalog-service]
+    FE --> CART[cart-service]
+    FE --> REC[recommendation-service]
+    FE --> AD[ad-service]
+    FE --> CURR[currency-service]
+    FE --> SHIP[shipping-service]
+    FE --> CHECKOUT[checkout-service]
+    REC --> CATALOG
+    CART --> REDIS[(redis-cart)]
+    CHECKOUT --> PAYMENT[payment-service]
+    CHECKOUT --> EMAIL[email-service]
+    CHECKOUT --> CURR
+    CHECKOUT --> SHIP
+    CHECKOUT --> CART
+    CHECKOUT --> CATALOG
+    RCA[rca-api :8000]:::aiops
+    classDef aiops fill:#fff3e0,stroke:#fb8c00
+```
+
+### 5. rca-api Inference Pipeline
+
+```mermaid
+flowchart TD
+    A["POST /alertmanager"] --> B{"status = firing and namespace allowed?"}
+    B -- no --> X[Ignore]
+    B -- yes --> C{"Duplicate alertname/namespace/service within 10m?"}
+    C -- yes --> X
+    C -- no --> D["Wait 30s for fault telemetry"]
+    D --> E["PromQL query_range: baseline T-30m..T-10m and fault T-3m..T"]
+    E --> F["Per-Deployment series: cpu, mem (cAdvisor), latency p90/p50, load, error (Beyla), availability (kube-state-metrics)"]
+    F --> G["Sum replicas, carry-forward missing samples, exclude load-generator and rca-api"]
+    G --> H["Same metric_keys and units for baseline and fault window"]
+    H --> I["Feature engineering: 43 features (z-scores, ratios)"]
+    I --> J["XGBoost (RCAEval) - fault probability"]
+    I --> K["Z-score localizer - Top-3 suspected services"]
+    J --> L["Slack Block Kit RCA card"]
+    K --> L
+    L --> M["Prometheus metrics: rca_fault_probability, rca_alertmanager_webhooks_total"]
+```
+
+### 6. Fault Injection & E2E Test Flow
+
+```mermaid
+flowchart LR
+    S["run_aiops_e2e.py --fault all"] --> P["Preflight: rca-api ready, Slack secret, rules, baseline >= 11m"]
+    P --> W["Scenario 0: synthetic webhook (expect normal)"]
+    W --> I["eks_inject_fault.py: cpu_stress / memory_leak / service_down / network_latency"]
+    I --> A{"ALERTS firing? (API server proxy to Prometheus)"}
+    A -- timeout --> F[Mark alert_fired = NO]
+    A -- yes --> L["Parse rca-api logs: label, confidence, Top-3, Slack 200"]
+    L --> R["Restore: kill stress / tc qdisc del / scale back + re-enable Argo CD selfHeal"]
+    F --> R
+    R --> N{"More scenarios?"}
+    N -- yes --> I
+    N -- no --> T["Summary table + --report-json"]
+```
+
+| Scenario | Target | Injection | Expected alert |
+| --- | --- | --- | --- |
+| `payment_failure` | `payment-service` | Scale replicas `1 → 0` | `AIOpsDeploymentUnavailable` / `AIOpsServiceHighErrorRate` |
+| `memory_leak` | `recommendation-service` | `+175 MiB` allocation | `AIOpsWorkloadMemoryHigh` |
+| `cpu_stress` | `ad-service` | 2-worker CPU burn | `AIOpsWorkloadCpuHigh` |
+| `db_slowness` | `redis-cart` | Redis CPU starvation | `AIOpsWorkloadCpuHigh` |
+| `network_latency` | `frontend` | `tc netem delay 2200ms` | `AIOpsServiceHighLatency` / `AIOpsDeploymentUnavailable` |
 
 ## Repository Structure
 
@@ -103,7 +211,8 @@ Main operational flow:
 ├── scripts/
 │   ├── fault_injection/      Workload fault injection scripts
 │   └── data_collection/      Telemetry collection, cleaning, and dataset export
-└── docs/                     Evaluation results and handover specifications
+└── docs/                     Evaluation results, Beyla metric schema, handover specs
+    └── images/               Architecture diagrams used in this README
 ```
 
 ## Prerequisites
@@ -265,7 +374,14 @@ git tag v1.0.8
 git push origin v1.0.8
 ```
 
-The `ci.yml` workflow validates Python sources, builds the Docker Compose stack, pushes SemVer-tagged images to ECR, and creates a GitHub Release. The compose stack defines 12 image names, including `shopping-assistant-service`; the EKS base currently does not enable that service.
+The `ci.yml` workflow (see [diagram](#2-cicd--gitops-pipeline)) runs in stages:
+
+| Stage | Jobs (run in parallel) | Trigger | Gate |
+| --- | --- | --- | --- |
+| 1 | `validate` (Python), `checkov` (IaC, soft fail), `trivy-fs`, `sonarqube` | push / PR / tag | `sonarqube` is informational, not a gate |
+| 1 | `trivy-image` matrix — build local image + Trivy scan for 13 services | PR / tag `v*` | required |
+| 2 | `build-and-push` — push all images to ECR via OIDC | tag `v*` only | `needs: validate, checkov, trivy-fs, trivy-image` |
+| 3 | `release` — GitHub Release | tag `v*` only | `needs: build-and-push` |
 
 ### Promotion / CD
 
